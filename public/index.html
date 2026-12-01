@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>옷날씨</title>
+<meta name="description" content="날씨로 고르는 내 옷장 · 코디 · 코디 캘린더">
+<meta name="theme-color" content="#f3f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="옷날씨">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: 폰 폭 앱 셸(최대 560px) + 하단 탭바. 화면 4개(오늘/옷장/코디/캘린더), 상세는 바텀시트 */
+:root{
+  --bg:#f3f4f6; --surface:#ffffff; --tile:#ffffff; --chip:#e8ebf0;
+  --fg:#16181d; --muted:#666c76; --line:#e1e4e9;
+  --accent:#2d55d8; --accent-ink:#ffffff; --cold:#2d6fd8; --warm:#cf5a22; --ok:#1d8a5b;
+  --sans:"IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111318; --surface:#1a1d23; --tile:#e4e6ea; --chip:#262a33;
+  --fg:#e8eaee; --muted:#9aa1ab; --line:#2b2f38;
+  --accent:#86a2ff; --accent-ink:#0b1020; --cold:#86b4ff; --warm:#ff9d6b; --ok:#5fd39c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111318; --surface:#1a1d23; --tile:#e4e6ea; --chip:#262a33;
+  --fg:#e8eaee; --muted:#9aa1ab; --line:#2b2f38;
+  --accent:#86a2ff; --accent-ink:#0b1020; --cold:#86b4ff; --warm:#ff9d6b; --ok:#5fd39c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.app{max-width:560px;margin:0 auto;padding-block:16px 110px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.top h1{font-size:1.5rem;margin:0;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.05rem;margin:0;font-weight:700}
+.sec{display:flex;flex-direction:column;gap:10px;margin-top:22px}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.muted{color:var(--muted)}
+.small{font-size:.82rem}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.btn{border:0;background:var(--accent);color:var(--accent-ink);font-weight:700;padding:9px 14px;border-radius:10px;font-size:.9rem}
+.btn.ghost{background:var(--chip);color:var(--fg)}
+.btn.danger{background:transparent;color:var(--warm);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+.linkbtn{border:0;background:none;color:var(--accent);font-weight:500;padding:4px;font-size:.88rem}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:0;background:var(--chip);padding:6px 12px;border-radius:999px;font-size:.85rem;white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);font-weight:700}
+.note{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:.82rem;color:var(--muted)}
+
+/* 날씨 카드 */
+.wx{background:var(--surface);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px;border:1px solid var(--line)}
+.wx-main{display:flex;align-items:center;gap:16px}
+.wx-main svg{width:52px;height:52px;color:var(--accent);flex:none}
+.wx-temp{font-family:var(--mono);font-size:3rem;line-height:1;font-weight:500;letter-spacing:-.03em}
+.wx-temp small{font-family:var(--sans);font-size:.85rem;color:var(--muted);margin-left:4px;letter-spacing:0}
+.wx-desc{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cmp{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:.95rem}
+.cmp.cold{color:var(--cold)} .cmp.warm{color:var(--warm)}
+.days3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.d3{background:var(--bg);border-radius:10px;padding:8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}
+.d3.on{outline:2px solid var(--accent);outline-offset:-2px}
+.d3 svg{width:22px;height:22px;color:var(--muted)}
+.d3 .lab{font-size:.75rem;color:var(--muted)}
+.d3 .mm{font-family:var(--mono);font-size:.82rem;font-variant-numeric:tabular-nums}
+.guide{font-size:.86rem;border-top:1px solid var(--line);padding-top:12px}
+.guide b{font-weight:700}
+
+/* 옷 타일 & 콜라주 */
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{position:relative;border:0;padding:0;background:var(--tile);border-radius:12px;aspect-ratio:1;overflow:hidden;display:block;width:100%}
+.tile img{width:100%;height:100%;object-fit:contain;padding:10%}
+.tile .cap{position:absolute;left:6px;right:6px;bottom:5px;font-size:.7rem;color:#3b4048;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.tile .check{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:.8rem;font-weight:700}
+.tile .fit{position:absolute;top:6px;left:6px;font-size:.65rem;background:#1d8a5b;color:#fff;padding:1px 6px;border-radius:6px}
+.collage{position:relative;aspect-ratio:1;background:var(--tile);border-radius:12px;overflow:hidden;width:100%}
+.collage img{position:absolute;object-fit:contain}
+.ocard{border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;gap:5px;min-width:0}
+.ocard .t{font-weight:700;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ocard .m{font-size:.75rem;color:var(--muted);display:flex;gap:4px;flex-wrap:wrap}
+.tag{background:var(--chip);border-radius:5px;padding:0 6px;font-size:.72rem;color:var(--fg)}
+.fitlabel{font-size:.72rem;font-weight:700}
+.fitlabel.ok{color:var(--ok)} .fitlabel.cold{color:var(--cold)} .fitlabel.warm{color:var(--warm)}
+.rec{display:flex;flex-direction:column;gap:6px;min-width:0}
+.grp{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.grp-h{display:flex;gap:6px;align-items:baseline;font-weight:700;font-size:.92rem}
+.grp-h .muted{font-weight:500;font-size:.8rem}
+.chips.sub{margin-top:8px}
+.chips.sub .chip{background:transparent;border:1px solid var(--line);padding:4px 10px;font-size:.8rem}
+.chips.sub .chip[aria-pressed="true"]{background:var(--fg);border-color:var(--fg)}
+.empty{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
+
+/* 캘린더 */
+.monthbar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.monthbar .mt{font-weight:700;font-size:1.1rem}
+.iconbtn{border:0;background:var(--chip);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:1.1rem}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dow{text-align:center;font-size:.72rem;color:var(--muted);padding-bottom:2px}
+.dow.sun{color:var(--warm)}
+.cell{border:0;background:transparent;padding:0;display:flex;flex-direction:column;gap:2px;min-width:0;align-items:stretch}
+.cell .dn{font-size:.78rem;text-align:center;font-variant-numeric:tabular-nums}
+.cell.today .dn{background:var(--fg);color:var(--bg);border-radius:999px;font-weight:700;margin:0 auto;padding:0 7px}
+.cell.other{opacity:.35}
+.cell .w{display:flex;align-items:center;justify-content:center;gap:1px;font-family:var(--mono);font-size:.6rem;color:var(--muted);height:13px;white-space:nowrap;overflow:hidden}
+.cell .w svg{width:12px;height:12px;flex:none}
+.cell .w .hi{color:var(--warm)} .cell .w .lo{color:var(--cold)}
+.cell .box{position:relative;aspect-ratio:.78;border-radius:8px;background:var(--surface);border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;color:var(--muted);font-size:1.1rem}
+.cell .box .collage{position:absolute;inset:0;border-radius:0;aspect-ratio:auto;height:100%}
+.cell .badge{position:absolute;right:3px;bottom:3px;background:#3b4048;color:#fff;font-size:.6rem;border-radius:999px;min-width:15px;height:15px;display:grid;place-items:center;padding:0 3px}
+
+/* 탭바 */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.tabs nav{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 10px;color:var(--muted);text-decoration:none;font-size:.72rem}
+.tabs a svg{width:22px;height:22px}
+.tabs a[aria-current="page"]{color:var(--fg);font-weight:700}
+
+/* 바텀시트 */
+.backdrop{position:fixed;inset:0;background:rgb(0 0 0 / .4);z-index:30}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;max-width:560px;margin:0 auto;background:var(--surface);border-radius:18px 18px 0 0;
+  max-height:90vh;max-height:90dvh;overflow-y:auto;padding-block:8px calc(20px + env(safe-area-inset-bottom,0px));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:14px}
+.sheet-head{position:sticky;top:-8px;background:var(--surface);display:flex;justify-content:space-between;align-items:center;padding:10px 0 6px;z-index:2}
+.sheet-head h3{margin:0;font-size:1.05rem}
+.field{display:flex;flex-direction:column;gap:5px;font-size:.85rem}
+.field > span{color:var(--muted);font-weight:500}
+.field input,.field select{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);min-width:0;width:100%}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center;color:var(--muted)}
+.drop input{display:none}
+.preview{aspect-ratio:1;max-width:280px;width:100%;margin:0 auto;border-radius:12px;display:grid;place-items:center;overflow:hidden;
+  background-color:#fff;background-image:linear-gradient(45deg,#e7e9ed 25%,transparent 25%,transparent 75%,#e7e9ed 75%),linear-gradient(45deg,#e7e9ed 25%,transparent 25%,transparent 75%,#e7e9ed 75%);
+  background-size:16px 16px;background-position:0 0,8px 8px}
+.preview img{max-width:100%;max-height:100%;object-fit:contain}
+.toggle{display:flex;align-items:center;gap:8px;font-size:.88rem}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.daywx{display:flex;gap:12px;align-items:center;background:var(--bg);border-radius:12px;padding:12px}
+.daywx svg{width:36px;height:36px;color:var(--accent);flex:none}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:10px;font-size:.88rem;z-index:40}
+.loc{border:0;background:var(--chip);border-radius:999px;padding:6px 12px;font-size:.85rem;display:inline-flex;align-items:center;gap:4px}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .22s ease-out}@keyframes up{from{transform:translateY(30px);opacity:.6}}}
+</style>
+
+<div class="app" id="app"></div>
+<div class="tabs"><nav id="tabs"></nav></div>
+<div id="layer"></div>
+
+<script>
+/* ---------- 유틸 ---------- */
+const $=s=>document.querySelector(s);
+function h(tag,props,...kids){
+  const el=document.createElement(tag);
+  for(const [k,v] of Object.entries(props||{})){
+    if(v==null||v===false) continue;
+    if(k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(),v);
+    else if(k==="class") el.className=v;
+    else if(k==="style") el.style.cssText=v;
+    else if(k==="svg") el.innerHTML=v;           // 내부에서 만든 아이콘 SVG만
+    else if(k==="value") el.value=v;
+    else if(k==="checked") el.checked=!!v;
+    else el.setAttribute(k,v===true?"":v);
+  }
+  kids.flat(Infinity).forEach(c=>{if(c!=null&&c!==false) el.append(c.nodeType?c:String(c))});
+  return el;
+}
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const TODAY=ymd(new Date());
+const uid=()=>Math.random().toString(36).slice(2,10);
+const DOW=["일","월","화","수","목","금","토"];
+const fmtDate=s=>{const d=parse(s);return `${d.getMonth()+1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`};
+function toast(msg){const t=h("div",{class:"toast",role:"status"},msg);document.body.append(t);setTimeout(()=>t.remove(),1800)}
+
+/* ---------- 저장소 (IndexedDB, 이 브라우저에만) ---------- */
+const DB={db:null,
+  async open(){try{this.db=await Promise.race([new Promise((res,rej)=>{const r=indexedDB.open("oknalssi",1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}),
+    new Promise((_,rej)=>setTimeout(()=>rej("timeout"),2500))])}catch(e){this.db=null}},
+  get(k){return new Promise(res=>{if(!this.db)return res(undefined);try{const r=this.db.transaction("kv").objectStore("kv").get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)}catch(e){res(undefined)}})},
+  set(k,v){if(!this.db)return;try{this.db.transaction("kv","readwrite").objectStore("kv").put(v,k)}catch(e){}}
+};
+const S={items:[],outfits:[],plans:{},loc:{name:"서울",lat:37.5665,lon:126.978}};
+const persist=()=>{DB.set("items",S.items);DB.set("outfits",S.outfits);DB.set("plans",S.plans);DB.set("loc",S.loc)};
+
+/* ---------- 카테고리 ---------- */
+const CATS=[
+  {id:"outer",name:"아우터",min:0,max:15},{id:"top",name:"상의",min:10,max:25},{id:"bottom",name:"하의",min:0,max:28},
+  {id:"onepiece",name:"원피스",min:15,max:30},{id:"shoes",name:"신발",min:-10,max:35},{id:"bag",name:"가방",min:-20,max:40},{id:"acc",name:"액세서리",min:-20,max:40}];
+const catName=id=>(CATS.find(c=>c.id===id)||{}).name||id;
+// 하위 분류: [이름, 기본 최저℃, 기본 최고℃] — 순서가 옷장 정렬 순서
+const SUBS={
+  outer:[["패딩",-20,5],["코트",-5,10],["트렌치코트",8,18],["자켓",10,20],["블레이저",12,22],["점퍼",5,17],["플리스",0,12],["베스트",5,15]],
+  top:[["반팔",21,35],["민소매",25,40],["긴소매",14,23],["셔츠·블라우스",15,25],["니트",0,17],["맨투맨",8,20],["후드",8,20],["가디건",15,22]],
+  bottom:[["청바지",0,26],["슬랙스",-5,24],["면바지",10,27],["반바지",22,40],["스커트",12,30],["레깅스·스타킹",-10,15],["트레이닝",-5,25]],
+  onepiece:[["미니",18,32],["미디",15,28],["롱",12,26],["점프수트",15,28]],
+  shoes:[["운동화",-10,32],["로퍼·구두",0,28],["부츠",-20,12],["샌들·슬리퍼",22,40],["힐",5,30]],
+  bag:[["숄더백",-20,40],["토트백",-20,40],["크로스백",-20,40],["백팩",-20,40],["클러치",-20,40]],
+  acc:[["모자",-20,40],["목도리·머플러",-20,5],["장갑",-20,5],["양말",-20,40],["주얼리",-20,40],["안경·선글라스",-20,40],["벨트",-20,40]]};
+const subsOf=cat=>[...(SUBS[cat]||[]).map(s=>s[0]),"기타"];
+const subOf=i=>(i.sub&&subsOf(i.cat).includes(i.sub))?i.sub:"기타";
+const catIdx=c=>{const n=CATS.findIndex(x=>x.id===c);return n<0?99:n};
+const byCloset=(a,b)=>catIdx(a.cat)-catIdx(b.cat)||subsOf(a.cat).indexOf(subOf(a))-subsOf(b.cat).indexOf(subOf(b));
+const DEFAULT_TAGS=["직장","캐주얼","데이트","공식 행사","운동","여행"];
+
+/* ---------- 날씨 ---------- */
+const W={live:false,days:{},current:null,loadedMonths:new Set(),status:"loading"};
+function wxKind(c){
+  if(c==null) return {k:"cloud",l:"정보 없음"};
+  if(c===0) return {k:"sun",l:"맑음"}; if(c<=2) return {k:"part",l:"구름 조금"}; if(c===3) return {k:"cloud",l:"흐림"};
+  if(c===45||c===48) return {k:"fog",l:"안개"};
+  if((c>=71&&c<=77)||c===85||c===86) return {k:"snow",l:"눈"};
+  if(c>=95) return {k:"storm",l:"뇌우"};
+  return {k:"rain",l:"비"};
+}
+const CLOUD='<path d="M7 18h10a4 4 0 0 0 .4-8A5.5 5.5 0 0 0 6.7 11 3.5 3.5 0 0 0 7 18z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>';
+function wxIcon(code){
+  const k=wxKind(code).k; let b="";
+  if(k==="sun") b='<circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.7"/><g stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></g>';
+  else if(k==="part") b='<circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 2.3v1.2M3.3 8H4.5M5 4l.8.8M13 4l-.8.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'+CLOUD.replace('M7 18','M8 20').replace('0 0 .4-8','0 0 .4-7.5');
+  else if(k==="cloud") b=CLOUD;
+  else if(k==="fog") b='<path d="M4 9h16M3 13h18M5 17h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>';
+  else if(k==="rain") b=CLOUD.replace('M7 18','M7 15').replace('0 0 .4-8','0 0 .4-8')+'<path d="M8 18.5l-1 2.5M12 18.5l-1 2.5M16 18.5l-1 2.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>';
+  else if(k==="snow") b=CLOUD.replace('M7 18','M7 15')+'<g fill="currentColor"><circle cx="8" cy="19.5" r="1.1"/><circle cx="12" cy="21" r="1.1"/><circle cx="16" cy="19.5" r="1.1"/></g>';
+  else b=CLOUD.replace('M7 18','M7 15')+'<path d="M12.5 15.5l-2 3.5h3l-2 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>';
+  return `<svg viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
+}
+// 실시간을 못 불러올 때만 쓰는 예시 날씨(서울 평년 곡선 + 날짜별 흔들림)
+function sampleDay(s){
+  const d=parse(s),start=new Date(d.getFullYear(),0,0),doy=Math.round((d-start)/864e5);
+  let x=0;for(const ch of s)x=(x*31+ch.charCodeAt(0))>>>0;const r=k=>((x>>>k)%1000)/1000;
+  const mean=12.5-14.5*Math.cos(2*Math.PI*(doy-20)/365)+(r(3)-.5)*6;
+  const max=Math.round(mean+4+r(7)*2),min=Math.round(mean-4-r(11)*2);
+  const wet=r(13)<.18,code=wet?(mean<2?73:61):(r(17)<.4?0:r(17)<.7?2:3);
+  const wind=1+r(19)*5;
+  return {max,min,amax:Math.round(max-(mean<10?wind*.8:0)),amin:Math.round(min-(mean<10?wind:0)),code,rain:wet?Math.round(r(5)*12):0};
+}
+function getDay(s){
+  if(W.days[s]) return W.days[s];
+  if(!W.live&&s<=addDays(TODAY,6)) return sampleDay(s);
+  return null;
+}
+function ingest(d){if(!d||!d.time)return;d.time.forEach((t,i)=>{if(d.temperature_2m_max[i]==null)return;W.days[t]={
+  max:Math.round(d.temperature_2m_max[i]),min:Math.round(d.temperature_2m_min[i]),
+  amax:Math.round(d.apparent_temperature_max?.[i]??d.temperature_2m_max[i]),amin:Math.round(d.apparent_temperature_min?.[i]??d.temperature_2m_min[i]),
+  code:d.weather_code?.[i],rain:Math.round(d.precipitation_sum?.[i]??0)}})}
+async function fetchJSON(url){const c=new AbortController();const t=setTimeout(()=>c.abort(),8000);
+  try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+const DAILY="weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum";
+async function loadWeather(){
+  W.status="loading";W.days={};W.loadedMonths.clear();render();
+  const {lat,lon}=S.loc;
+  try{
+    const j=await fetchJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=${DAILY}&timezone=auto&past_days=92&forecast_days=7&wind_speed_unit=ms`);
+    ingest(j.daily);W.current=j.current;W.live=true;W.status="live";
+  }catch(e){W.live=false;W.current=null;W.status="sample"}
+  render();
+}
+async function ensureMonth(y,m){
+  if(!W.live)return;const key=`${y}-${m}`;if(W.loadedMonths.has(key))return;
+  const first=`${y}-${pad(m+1)}-01`;if(first>=addDays(TODAY,-88))return;
+  W.loadedMonths.add(key);
+  const last=ymd(new Date(y,m+1,0));const end=last<addDays(TODAY,-3)?last:addDays(TODAY,-3);
+  try{const j=await fetchJSON(`https://archive-api.open-meteo.com/v1/archive?latitude=${S.loc.lat}&longitude=${S.loc.lon}&start_date=${first}&end_date=${end}&daily=${DAILY}&timezone=auto`);ingest(j.daily);render()}catch(e){}
+}
+const feel=d=>d?Math.round(d.amax*.6+d.amin*.4):null;   // 낮 시간 중심 체감
+const mean=d=>d?(d.max+d.min)/2:null;
+
+/* 기온 구간 가이드 */
+const BANDS=[
+  {min:28,txt:"민소매, 반팔, 반바지, 린넨"},{min:23,txt:"반팔, 얇은 셔츠, 면바지"},{min:20,txt:"얇은 가디건, 긴팔티, 슬랙스"},
+  {min:17,txt:"얇은 니트, 맨투맨, 청바지"},{min:12,txt:"자켓, 트렌치코트, 니트"},{min:9,txt:"트렌치코트, 가죽자켓, 기모"},
+  {min:5,txt:"코트, 경량패딩, 히트텍"},{min:-99,txt:"롱패딩, 두꺼운 코트, 목도리·장갑"}];
+const bandTxt=t=>BANDS.find(b=>t>=b.min).txt;
+
+/* ---------- 추천 ---------- */
+function outfitItems(o){return o.itemIds.map(id=>S.items.find(i=>i.id===id)).filter(Boolean)}
+function outfitRange(o){const it=outfitItems(o).filter(i=>i.cat!=="bag"&&i.cat!=="acc");if(!it.length)return null;
+  return {lo:Math.max(...it.map(i=>i.min)),hi:Math.min(...it.map(i=>i.max))}}
+function scoreOutfit(o,t){let cold=0,warm=0;outfitItems(o).forEach(i=>{if(t<i.min)cold+=i.min-t;if(t>i.max)warm+=t-i.max});
+  return {pen:cold+warm,dir:cold>warm?"cold":warm>0?"warm":"ok"}}
+function recommend(t,n=4){return S.outfits.map(o=>({o,...scoreOutfit(o,t)})).filter(r=>outfitItems(r.o).length).sort((a,b)=>a.pen-b.pen).slice(0,n)}
+const FITLABEL={ok:"딱 맞아요",cold:"조금 추울 수 있어요",warm:"조금 더울 수 있어요"};
+
+/* ---------- 콜라주 ---------- */
+const SLOTS={outer:{x:2,y:3,w:50,h:62},top:{x:10,y:36,w:44,h:46},bottom:{x:52,y:6,w:44,h:68},onepiece:{x:16,y:4,w:56,h:82},
+  shoes:{x:56,y:76,w:38,h:20},bag:{x:4,y:72,w:28,h:24},acc:{x:72,y:2,w:24,h:22}};
+function collage(o,cls=""){
+  const items=outfitItems(o);const hasOuter=items.some(i=>i.cat==="outer");const seen={};
+  const box=h("div",{class:"collage "+cls});
+  const order=["outer","bottom","onepiece","top","shoes","bag","acc"];
+  items.slice().sort((a,b)=>order.indexOf(a.cat)-order.indexOf(b.cat)).forEach(i=>{
+    let s={...SLOTS[i.cat]||SLOTS.acc};
+    if(i.cat==="top"&&!hasOuter)s={x:4,y:8,w:48,h:58};
+    const k=seen[i.cat]=(seen[i.cat]||0)+1; if(k>1){s.x=Math.min(s.x+(k-1)*10,100-s.w);s.y=Math.min(s.y+(k-1)*8,100-s.h)}
+    box.append(h("img",{src:i.img,alt:i.name,style:`left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%`}));
+  });
+  return box;
+}
+
+/* ---------- 예시 데이터 (SVG 일러스트) ---------- */
+function cloth(kind,fill,extra=""){
+  const st='stroke="#00000033" stroke-width="2" stroke-linejoin="round"';
+  const P={
+    tee:'M60 30 L85 22 Q100 36 115 22 L140 30 L174 64 L152 84 L138 72 L138 180 L62 180 L62 72 L48 84 L26 64 Z',
+    knit:'M62 26 L86 18 Q100 36 114 18 L138 26 L160 60 L178 164 L156 170 L140 86 L140 180 L60 180 L60 86 L44 170 L22 164 L40 60 Z',
+    coat:'M64 14 L88 8 L100 40 L112 8 L136 14 L160 48 L176 186 L154 188 L144 92 L146 196 L54 196 L56 92 L46 188 L24 186 L40 48 Z',
+    pants:'M58 8 L142 8 L152 194 L110 194 L100 62 L90 194 L48 194 Z',
+    shorts:'M52 48 L148 48 L158 142 L108 148 L100 100 L92 148 L42 142 Z',
+    shoe:'M12 128 L16 92 Q42 90 60 72 L100 70 Q116 98 156 102 Q190 108 190 128 L190 138 L12 138 Z',
+    bag:'M42 78 L158 78 L170 172 L30 172 Z'};
+  let body=`<path d="${P[kind]}" fill="${fill}" ${st}/>`;
+  if(kind==="coat")body+='<path d="M100 40 V196" stroke="#00000040" stroke-width="2"/><circle cx="106" cy="100" r="3" fill="#00000055"/><circle cx="106" cy="130" r="3" fill="#00000055"/>';
+  if(kind==="shoe")body+='<rect x="12" y="134" width="178" height="12" rx="4" fill="#f4f4f2" stroke="#00000033" stroke-width="2"/>';
+  if(kind==="bag")body='<path d="M70 82 Q100 18 130 82" fill="none" stroke="'+fill+'" stroke-width="9" stroke-linecap="round"/><path d="M70 82 Q100 18 130 82" fill="none" stroke="#00000022" stroke-width="9" stroke-linecap="round"/>'+body;
+  if(kind==="pants")body+='<path d="M100 8 V60" stroke="#00000030" stroke-width="2"/>';
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><clipPath id="c"><path d="${P[kind]}"/></clipPath></defs>${body}${extra?`<g clip-path="url(#c)">${extra}</g>`:""}</svg>`;
+  return "data:image/svg+xml;utf8,"+encodeURIComponent(svg);
+}
+function stripes(){let s="";for(let y=20;y<200;y+=16)s+=`<rect x="0" y="${y}" width="200" height="6" fill="#2a2f3a"/>`;return s}
+function belt(){return '<rect x="40" y="96" width="120" height="10" fill="#00000030"/>'}
+function seedExamples(){
+  const I=(id,name,cat,sub,min,max,img)=>({id,name,cat,sub,min,max,img,example:true});
+  S.items=[
+    I("x1","검정 울코트","outer","코트",-5,10,cloth("coat","#1f2024")),
+    I("x2","베이지 트렌치","outer","트렌치코트",8,18,cloth("coat","#c8b08a",belt())),
+    I("x3","네이비 브이넥 니트","top","니트",0,16,cloth("knit","#263252")),
+    I("x4","회색 맨투맨","top","맨투맨",8,20,cloth("knit","#9a9ea4")),
+    I("x5","스트라이프 긴팔티","top","긴소매",12,23,cloth("knit","#f6f6f4",stripes())),
+    I("x6","흰 반팔티","top","반팔",21,35,cloth("tee","#f7f7f5")),
+    I("x7","검정 슬랙스","bottom","슬랙스",-5,22,cloth("pants","#232428")),
+    I("x8","연청 와이드 데님","bottom","청바지",5,25,cloth("pants","#8fa9c9")),
+    I("x9","검정 쇼츠","bottom","반바지",21,35,cloth("shorts","#1e1e1e")),
+    I("x10","검정 스니커즈","shoes","운동화",-10,30,cloth("shoe","#26282d")),
+    I("x11","크림 숄더백","bag","숄더백",-20,40,cloth("bag","#e6dcc8"))];
+  const O=(id,name,itemIds,tags)=>({id,name,itemIds,tags,example:true});
+  S.outfits=[O("o1","겨울 출근룩",["x1","x3","x7","x10"],["직장"]),O("o2","트렌치 주말",["x2","x5","x8","x10","x11"],["캐주얼","데이트"]),
+    O("o3","맨투맨 데일리",["x4","x8","x10"],["캐주얼"]),O("o4","여름 반팔",["x6","x9","x10","x11"],["캐주얼","여행"])];
+  S.plans={};const cyc=["o2","o3","o1","o3","o2","o1"];
+  for(let i=14;i>=1;i--){const d=addDays(TODAY,-i);if(parse(d).getDay()===0)continue;S.plans[d]=[cyc[i%cyc.length]]}
+  S.example=true;
+}
+function clearExamples(){
+  S.items=S.items.filter(i=>!i.example);S.outfits=S.outfits.filter(o=>!o.example);
+  const ok=new Set(S.outfits.map(o=>o.id));for(const d in S.plans){S.plans[d]=S.plans[d].filter(id=>ok.has(id));if(!S.plans[d].length)delete S.plans[d]}
+  S.example=false;DB.set("example",false);persist();render();toast("예시를 지웠어요");
+}
+
+/* ---------- 배경 제거 (가장자리에서 배경색을 따라 지우기) ---------- */
+function removeBg(img,tol,on){
+  const max=700,sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+  const w=Math.max(1,Math.round(img.naturalWidth*sc)),hh=Math.max(1,Math.round(img.naturalHeight*sc));
+  const c=document.createElement("canvas");c.width=w;c.height=hh;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0,w,hh);
+  if(!on) return c.toDataURL("image/jpeg",.85);
+  const id=x.getImageData(0,0,w,hh),p=id.data;
+  // 테두리 픽셀의 가장 흔한 색 = 배경색
+  const cnt=new Map(),sum=new Map();const add=i=>{const k=(p[i]>>4)<<8|(p[i+1]>>4)<<4|(p[i+2]>>4);cnt.set(k,(cnt.get(k)||0)+1);const s=sum.get(k)||[0,0,0];s[0]+=p[i];s[1]+=p[i+1];s[2]+=p[i+2];sum.set(k,s)};
+  for(let i=0;i<w;i++){add(i*4);add(((hh-1)*w+i)*4)}for(let j=0;j<hh;j++){add(j*w*4);add((j*w+w-1)*4)}
+  let best=0,bk=0;cnt.forEach((v,k)=>{if(v>best){best=v;bk=k}});const s=sum.get(bk);const bg=[s[0]/best,s[1]/best,s[2]/best];
+  const T=tol*tol*3;const dist=i=>{const a=p[i]-bg[0],b=p[i+1]-bg[1],d=p[i+2]-bg[2];return a*a+b*b+d*d};
+  const seen=new Uint8Array(w*hh),q=new Int32Array(w*hh);let qh=0,qt=0;
+  const push=n=>{if(!seen[n]&&dist(n*4)<T){seen[n]=1;q[qt++]=n}};
+  for(let i=0;i<w;i++){push(i);push((hh-1)*w+i)}for(let j=0;j<hh;j++){push(j*w);push(j*w+w-1)}
+  while(qh<qt){const n=q[qh++];p[n*4+3]=0;const cx=n%w,cy=(n/w)|0;
+    if(cx>0)push(n-1);if(cx<w-1)push(n+1);if(cy>0)push(n-w);if(cy<hh-1)push(n+w)}
+  // 경계 부드럽게 + 잘라내기
+  let x0=w,y0=hh,x1=0,y1=0;
+  for(let j=0;j<hh;j++)for(let i=0;i<w;i++){const n=j*w+i;if(seen[n])continue;
+    if((i>0&&seen[n-1])||(i<w-1&&seen[n+1])||(j>0&&seen[n-w])||(j<hh-1&&seen[n+w]))p[n*4+3]=170;
+    if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j}
+  x.putImageData(id,0,0);
+  if(x1<x0) return c.toDataURL("image/png");
+  const m=6;x0=Math.max(0,x0-m);y0=Math.max(0,y0-m);x1=Math.min(w-1,x1+m);y1=Math.min(hh-1,y1+m);
+  const o=document.createElement("canvas");o.width=x1-x0+1;o.height=y1-y0+1;o.getContext("2d").drawImage(c,x0,y0,o.width,o.height,0,0,o.width,o.height);
+  const webp=o.toDataURL("image/webp",.9);return webp.startsWith("data:image/webp")?webp:o.toDataURL("image/png");
+}
+
+/* ---------- 시트 ---------- */
+function openSheet(title,body,onClose){
+  const close=()=>{$("#layer").replaceChildren();onClose&&onClose();document.removeEventListener("keydown",esc)};
+  const esc=e=>{if(e.key==="Escape")close()};document.addEventListener("keydown",esc);
+  const sheet=h("div",{class:"sheet",role:"dialog","aria-modal":"true","aria-label":title},
+    h("div",{class:"sheet-head"},h("h3",{},title),h("button",{class:"iconbtn",onclick:close,"aria-label":"닫기"},"×")),body);
+  $("#layer").replaceChildren(h("div",{class:"backdrop",onclick:close}),sheet);
+  return close;
+}
+
+/* ---------- 화면: 오늘 ---------- */
+function wxNote(){
+  if(W.status==="loading")return h("div",{class:"note"},"날씨를 불러오는 중…");
+  if(W.status==="sample"){let framed=true;try{framed=window.top!==window}catch(e){}
+    return h("div",{class:"note",style:"display:flex;justify-content:space-between;align-items:center;gap:8px"},
+      h("span",{},framed?"이 미리보기에서는 실시간 날씨를 불러올 수 없어 예시 날씨를 보여주고 있어요. 웹앱으로 열면 실제 날씨가 나와요.":
+        "실시간 날씨를 불러오지 못해 예시 날씨를 보여주고 있어요. 인터넷 연결을 확인해 주세요."),
+      framed?null:h("button",{class:"linkbtn",onclick:loadWeather},"다시 시도"))}
+  return null;
+}
+function viewToday(){
+  const td=getDay(TODAY),yd=getDay(addDays(TODAY,-1)),tm=getDay(addDays(TODAY,1));
+  const top=h("div",{class:"top"},h("h1",{},"오늘"),h("button",{class:"loc",onclick:locSheet,"aria-label":"위치 변경"},S.loc.name," ▾"));
+  if(!td) return [top,wxNote()||h("div",{class:"note"},"오늘 날씨 정보가 없어요.")];
+  const f=feel(td);
+  const diff=Math.round(mean(td)-(yd?mean(yd):mean(td)));
+  let cmp,adv="";
+  if(!yd||Math.abs(diff)<1){cmp=h("span",{class:"cmp"},"어제와 비슷해요")}
+  else if(diff<0){cmp=h("span",{class:"cmp cold"},`어제보다 ${-diff}℃ 낮아요`);if(diff<=-3)adv="어제보다 한 겹 더 챙기세요."}
+  else{cmp=h("span",{class:"cmp warm"},`어제보다 ${diff}℃ 높아요`);if(diff>=3)adv="어제보다 가볍게 입어도 돼요."}
+  const gap=td.max-td.min;const extra=[];
+  if(gap>=10)extra.push(`일교차가 ${gap}℃라 벗기 쉬운 겉옷이 좋아요.`);
+  const k=wxKind(td.code).k;if(k==="rain"||k==="storm")extra.push("비 소식이 있어요. 우산을 챙기세요.");if(k==="snow")extra.push("눈 소식이 있어요. 미끄럽지 않은 신발을 신으세요.");
+  const d3=(lab,d,on)=>h("div",{class:"d3"+(on?" on":"")},h("span",{class:"lab"},lab),h("span",{svg:wxIcon(d?.code)}),
+    h("span",{class:"mm"},d?`${d.max}° / ${d.min}°`:"–"));
+  const card=h("section",{class:"wx","aria-label":"오늘 날씨"},
+    h("div",{class:"wx-main"},h("span",{svg:wxIcon(td.code)}),
+      h("div",{class:"wx-desc"},h("div",{class:"wx-temp"},f,"℃",h("small",{},"낮 체감")),
+        h("div",{class:"small muted"},`${wxKind(td.code).l} · 최고 ${td.max}℃ · 최저 ${td.min}℃`+(W.current?` · 지금 ${Math.round(W.current.temperature_2m)}℃`:"")),cmp)),
+    h("div",{class:"days3"},d3("어제",yd),d3("오늘",td,true),d3("내일",tm)),
+    h("div",{class:"guide"},h("b",{},`체감 ${f}℃ 옷차림 · `),bandTxt(f),adv?h("div",{},adv):null,...extra.map(e=>h("div",{},e))));
+
+  // 어제 입은 코디
+  const yPlan=(S.plans[addDays(TODAY,-1)]||[]).map(id=>S.outfits.find(o=>o.id===id)).filter(Boolean)[0];
+  const ySec=yPlan&&yd?h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"어제 입은 코디")),
+    h("div",{style:"display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center"},collage(yPlan),
+      h("div",{class:"small"},h("div",{style:"font-weight:700"},yPlan.name),
+        h("div",{class:"muted"},`어제 체감 ${feel(yd)}℃에 입었어요.`),
+        h("div",{},diff<=-3?"오늘은 이보다 따뜻하게 입으세요.":diff>=3?"오늘은 이보다 가볍게 입어도 돼요.":"오늘도 비슷하게 입으면 돼요.")))):null;
+
+  // 비슷한 날씨에 입은 코디 (체감 ±2℃)
+  const planned=S.plans[TODAY]||[];
+  const sim=[];Object.keys(S.plans).sort().reverse().forEach(d=>{if(d>=TODAY)return;const wd=getDay(d);if(!wd||Math.abs(feel(wd)-f)>2)return;
+    S.plans[d].forEach(id=>{const o=S.outfits.find(x=>x.id===id);if(o&&sim.length<6&&!sim.some(s=>s.o.id===id))sim.push({d,o,wd})})});
+  const simSec=h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"비슷한 날씨에 입었던 코디"),h("span",{class:"small muted"},`체감 ${f-2}~${f+2}℃`)),
+    sim.length?h("div",{class:"grid2"},sim.map(s=>h("div",{class:"rec"},
+      h("button",{class:"ocard",onclick:()=>daySheet(s.d)},collage(s.o),h("span",{class:"t"},s.o.name),
+        h("span",{class:"m"},`${fmtDate(s.d)} · 체감 ${feel(s.wd)}℃`)),
+      planned.includes(s.o.id)?h("button",{class:"btn ghost",onclick:()=>togglePlan(TODAY,s.o.id)},"오늘 입음 ✓"):
+        h("button",{class:"btn",onclick:()=>togglePlan(TODAY,s.o.id)},"오늘 이거 입기")))):
+      h("div",{class:"empty"},"비슷한 날씨에 입은 기록이 아직 없어요. 캘린더에 입은 코디를 기록해 두면 여기에 모여요.",
+        h("button",{class:"btn ghost",onclick:()=>location.hash="calendar"},"캘린더로 가기")));
+
+  return [top,wxNote(),card,ySec,simSec];
+}
+function togglePlan(d,id){const a=S.plans[d]||[];S.plans[d]=a.includes(id)?a.filter(x=>x!==id):[...a,id];if(!S.plans[d].length)delete S.plans[d];
+  persist();render();toast(a.includes(id)?"캘린더에서 뺐어요":"캘린더에 기록했어요")}
+
+/* ---------- 위치 ---------- */
+const CITIES=[["서울",37.5665,126.978],["부산",35.1796,129.0756],["인천",37.4563,126.7052],["대구",35.8714,128.6014],["대전",36.3504,127.3845],["광주",35.1595,126.8526],["수원",37.2636,127.0286],["제주",33.4996,126.5312]];
+function locSheet(){
+  const res=h("div",{style:"display:flex;flex-direction:column;gap:6px"});
+  const setLoc=(name,lat,lon)=>{S.loc={name,lat,lon};DB.set("loc",S.loc);close();loadWeather()};
+  const q=h("input",{id:"locq",placeholder:"도시·동네 이름 (예: 성남)",autocomplete:"off"});
+  const search=async()=>{const v=q.value.trim();if(!v)return;res.replaceChildren(h("div",{class:"small muted"},"찾는 중…"));
+    try{const j=await fetchJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=8&language=ko`);
+      const r=j.results||[];res.replaceChildren(...(r.length?r.map(x=>h("button",{class:"btn ghost",style:"text-align:left",onclick:()=>setLoc(x.name,x.latitude,x.longitude)},
+        x.name,h("span",{class:"muted small"},`  ${[x.admin1,x.country].filter(Boolean).join(", ")}`))):[h("div",{class:"small muted"},"검색 결과가 없어요.")]))}
+    catch(e){res.replaceChildren(h("div",{class:"small muted"},"지금은 위치 검색을 쓸 수 없어요. 아래 도시 중에서 골라 주세요."))}};
+  const geo=()=>{if(!navigator.geolocation){toast("이 화면에서는 현재 위치를 쓸 수 없어요");return}
+    navigator.geolocation.getCurrentPosition(p=>setLoc("현재 위치",+p.coords.latitude.toFixed(3),+p.coords.longitude.toFixed(3)),
+      ()=>toast("현재 위치를 가져오지 못했어요. 도시를 골라 주세요."),{timeout:8000})};
+  const close=openSheet("위치",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
+    h("button",{class:"btn",onclick:geo},"현재 위치 사용"),
+    h("form",{style:"display:flex;gap:6px",onsubmit:e=>{e.preventDefault();search()}},h("label",{class:"field",style:"flex:1"},h("span",{},"검색"),q),
+      h("button",{class:"btn ghost",style:"align-self:flex-end"},"찾기")),res,
+    h("div",{class:"chips",style:"flex-wrap:wrap"},CITIES.map(c=>h("button",{class:"chip","aria-pressed":String(S.loc.name===c[0]),onclick:()=>setLoc(...c)},c[0])))));
+}
+
+/* ---------- 화면: 옷장 ---------- */
+let closetCat="all",closetSub="all";
+function itemTile(i,opts={}){
+  return h("button",{class:"tile"+(opts.sel?" sel":""),onclick:opts.onclick||(()=>itemSheet(i)),"aria-label":i.name,"aria-pressed":opts.sel!=null?String(!!opts.sel):null},
+    h("img",{src:i.img,alt:""}),opts.fit?h("span",{class:"fit"},"오늘 OK"):null,opts.sel?h("span",{class:"check"},"✓"):null,h("span",{class:"cap"},i.name));
+}
+function viewCloset(){
+  const td=getDay(TODAY),f=feel(td);
+  if(closetCat!=="all"&&!S.items.some(i=>i.cat===closetCat)){closetCat="all";closetSub="all"}
+  const inCat=S.items.filter(i=>closetCat==="all"||i.cat===closetCat).sort(byCloset);
+  const list=inCat.filter(i=>closetSub==="all"||subOf(i)===closetSub);
+  const tile=i=>itemTile(i,{fit:f!=null&&f>=i.min&&f<=i.max});
+  const grp=(title,items)=>h("div",{class:"grp"},h("div",{class:"grp-h"},title,h("span",{class:"muted num"},items.length)),h("div",{class:"grid3"},items.map(tile)));
+  let body;
+  if(!S.items.length) body=h("div",{class:"empty",style:"margin-top:12px"},"아직 옷이 없어요. 옷 사진을 올리면 배경을 지우고 저장해요.",h("button",{class:"btn",onclick:()=>itemSheet(null)},"첫 옷 추가하기"));
+  else if(closetCat==="all") body=CATS.map(c=>{const it=list.filter(i=>i.cat===c.id);return it.length?grp(c.name,it):null});
+  else if(closetSub==="all") body=subsOf(closetCat).map(s=>{const it=list.filter(i=>subOf(i)===s);return it.length?grp(s,it):null});
+  else body=h("div",{class:"grid3",style:"margin-top:14px"},list.map(tile));
+  const subChips=closetCat==="all"?null:h("div",{class:"chips sub"},
+    h("button",{class:"chip","aria-pressed":String(closetSub==="all"),onclick:()=>{closetSub="all";render()}},"전체"),
+    subsOf(closetCat).map(s=>{const n=inCat.filter(i=>subOf(i)===s).length;
+      return n?h("button",{class:"chip","aria-pressed":String(closetSub===s),onclick:()=>{closetSub=s;render()}},`${s} ${n}`):null}));
+  return [
+    h("div",{class:"top"},h("h1",{},"옷장"),h("button",{class:"btn",onclick:()=>itemSheet(null)},"+ 옷 추가")),
+    S.example?h("div",{class:"note",style:"display:flex;justify-content:space-between;align-items:center;gap:8px"},
+      h("span",{},"지금은 예시 옷이 들어 있어요."),h("button",{class:"linkbtn",onclick:clearExamples},"예시 지우기")):null,
+    h("div",{class:"chips",style:"margin-top:12px"},
+      [{id:"all",name:"전체"},...CATS].map(c=>{const n=c.id==="all"?S.items.length:S.items.filter(i=>i.cat===c.id).length;
+        return (n||c.id==="all")?h("button",{class:"chip","aria-pressed":String(closetCat===c.id),onclick:()=>{closetCat=c.id;closetSub="all";render()}},`${c.name} ${n}`):null})),
+    subChips,body
+  ];
+}
+function itemSheet(item){
+  const isNew=!item;let img=item?.img||null,srcImg=null;
+  const prev=h("div",{class:"preview"},img?h("img",{src:img,alt:"미리보기"}):h("span",{class:"muted small"},"사진을 고르면 여기에 보여요"));
+  const tol=h("input",{type:"range",id:"tol",min:"8",max:"80",value:"32"});const bgOn=h("input",{type:"checkbox",id:"bgon",checked:true});
+  const redo=()=>{if(!srcImg)return;img=removeBg(srcImg,+tol.value,bgOn.checked);prev.replaceChildren(h("img",{src:img,alt:"미리보기"}))};
+  tol.addEventListener("change",redo);bgOn.addEventListener("change",redo);
+  const file=h("input",{type:"file",accept:"image/*",id:"file",onchange:e=>{const fl=e.target.files[0];if(!fl)return;
+    const u=URL.createObjectURL(fl);const im=new Image();im.onload=()=>{srcImg=im;redo();URL.revokeObjectURL(u);bgCtl.hidden=false;
+      if(!nm.value)nm.value=fl.name.replace(/\.[^.]+$/,"").slice(0,30)};im.onerror=()=>toast("이 사진은 열 수 없어요. JPG나 PNG로 올려 주세요.");im.src=u}});
+  const bgCtl=h("div",{style:"display:flex;flex-direction:column;gap:6px"},
+    h("label",{class:"toggle"},bgOn,"배경 지우기"),
+    h("label",{class:"field"},h("span",{},"지우는 강도 (배경이 남으면 올리고, 옷이 깎이면 내리세요)"),tol));
+  bgCtl.hidden=true;
+  const nm=h("input",{id:"iname",value:item?.name||"",placeholder:"예: 검정 브이넥 니트",maxlength:"40"});
+  const cat=h("select",{id:"icat"},CATS.map(c=>h("option",{value:c.id},c.name)));cat.value=item?.cat||"top";
+  const sub=h("select",{id:"isub"});
+  const fillSubs=v=>{sub.replaceChildren(...subsOf(cat.value).map(s=>h("option",{value:s},s)));sub.value=v&&subsOf(cat.value).includes(v)?v:subsOf(cat.value)[0]};
+  fillSubs(item?subOf(item):null);
+  const defRange=()=>{const s=(SUBS[cat.value]||[]).find(x=>x[0]===sub.value);const c=CATS.find(c=>c.id===cat.value);return s?[s[1],s[2]]:[c.min,c.max]};
+  const mn=h("input",{type:"number",id:"imin",value:item?.min??defRange()[0]});const mx=h("input",{type:"number",id:"imax",value:item?.max??defRange()[1]});
+  cat.addEventListener("change",()=>{fillSubs();if(isNew){[mn.value,mx.value]=defRange()}});
+  sub.addEventListener("change",()=>{if(isNew){[mn.value,mx.value]=defRange()}});
+  const save=()=>{if(!img){toast("사진을 먼저 골라 주세요");return}if(!nm.value.trim()){toast("이름을 적어 주세요");nm.focus();return}
+    let a=parseInt(mn.value),b=parseInt(mx.value);if(isNaN(a)||isNaN(b)){toast("기온 범위를 숫자로 적어 주세요");return}if(a>b)[a,b]=[b,a];
+    const data={name:nm.value.trim(),cat:cat.value,sub:sub.value,min:a,max:b,img};
+    if(isNew)S.items.unshift({id:uid(),...data});else Object.assign(item,data);
+    persist();close();render();toast(isNew?"옷장에 추가했어요":"저장했어요")};
+  const del=()=>{S.items=S.items.filter(i=>i!==item);S.outfits.forEach(o=>o.itemIds=o.itemIds.filter(id=>id!==item.id));
+    persist();close();render();toast("삭제했어요")};
+  let armed=false;const delBtn=!isNew?h("button",{class:"btn danger",onclick:e=>{if(!armed){armed=true;e.target.textContent="한 번 더 누르면 삭제";return}del()}},"삭제"):null;
+  const close=openSheet(isNew?"옷 추가":"옷 정보",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
+    prev,
+    h("label",{class:"drop"},file,h("span",{style:"font-weight:700;color:var(--fg)"},img?"사진 바꾸기":"사진 고르기"),h("span",{class:"small"},"단색 배경에서 찍은 사진일수록 깔끔하게 지워져요")),
+    bgCtl,
+    h("label",{class:"field"},h("span",{},"이름"),nm),
+    h("div",{class:"row"},h("label",{class:"field"},h("span",{},"카테고리"),cat),h("label",{class:"field"},h("span",{},"세부 종류"),sub)),
+    h("div",{class:"row"},h("label",{class:"field"},h("span",{},"입기 좋은 최저 기온 ℃"),mn),h("label",{class:"field"},h("span",{},"최고 기온 ℃"),mx)),
+    h("div",{class:"actions"},delBtn,h("button",{class:"btn",onclick:save},isNew?"옷장에 추가":"저장"))));
+}
+
+/* ---------- 화면: 코디 ---------- */
+let outfitTag="all";
+function allTags(){const s=new Set(DEFAULT_TAGS);S.outfits.forEach(o=>o.tags.forEach(t=>s.add(t)));return [...s]}
+function ocard(o,onclick){const r=outfitRange(o);
+  return h("button",{class:"ocard",onclick:onclick||(()=>builderSheet(o))},collage(o),h("span",{class:"t"},o.name),
+    h("span",{class:"m"},o.tags.map(t=>h("span",{class:"tag"},t)),r?h("span",{class:"num"},r.lo<=r.hi?`${r.lo}~${r.hi}℃`:"기온 범위 겹침 없음"):null))}
+function viewOutfits(){
+  const used=allTags().filter(t=>S.outfits.some(o=>o.tags.includes(t)));
+  const list=S.outfits.filter(o=>outfitTag==="all"||o.tags.includes(outfitTag));
+  return [
+    h("div",{class:"top"},h("h1",{},"코디"),h("button",{class:"btn",onclick:()=>builderSheet(null)},"+ 새 코디")),
+    h("div",{class:"chips"},h("button",{class:"chip","aria-pressed":String(outfitTag==="all"),onclick:()=>{outfitTag="all";render()}},`전체 ${S.outfits.length}`),
+      used.map(t=>h("button",{class:"chip","aria-pressed":String(outfitTag===t),onclick:()=>{outfitTag=t;render()}},t))),
+    list.length?h("div",{class:"grid2",style:"margin-top:12px"},list.map(o=>ocard(o))):
+      h("div",{class:"empty",style:"margin-top:12px"},S.items.length?"옷장의 옷을 골라 코디를 만들어 보세요.":"먼저 옷장에 옷을 추가해 주세요.",
+        h("button",{class:"btn",onclick:()=>S.items.length?builderSheet(null):(location.hash="closet")},S.items.length?"코디 만들기":"옷장으로 가기"))
+  ];
+}
+function builderSheet(o,preset){
+  const isNew=!o;const sel=new Set(o?o.itemIds:preset||[]);const tags=new Set(o?o.tags:[]);let pcat="all";
+  const nm=h("input",{id:"oname",value:o?.name||"",placeholder:"예: 월요일 출근룩",maxlength:"30"});
+  const prevBox=h("div",{style:"max-width:240px;width:100%;margin:0 auto"});
+  const pick=h("div",{class:"grid3"});const catChips=h("div",{class:"chips"});const tagChips=h("div",{class:"chips",style:"flex-wrap:wrap"});
+  const newTag=h("input",{id:"newtag",placeholder:"새 태그",maxlength:"12",style:"max-width:140px"});
+  const draw=()=>{
+    prevBox.replaceChildren(sel.size?collage({itemIds:[...sel]}):h("div",{class:"collage",style:"display:grid;place-items:center"},h("span",{class:"muted small"},"아래에서 옷을 골라 주세요")));
+    catChips.replaceChildren(...[{id:"all",name:"전체"},...CATS].filter(c=>c.id==="all"||S.items.some(i=>i.cat===c.id))
+      .map(c=>h("button",{class:"chip","aria-pressed":String(pcat===c.id),onclick:()=>{pcat=c.id;draw()}},c.name)));
+    pick.replaceChildren(...S.items.filter(i=>pcat==="all"||i.cat===pcat).sort(byCloset).map(i=>itemTile(i,{sel:sel.has(i.id),onclick:()=>{sel.has(i.id)?sel.delete(i.id):sel.add(i.id);draw()}})));
+    const all=new Set([...allTags(),...tags]);
+    tagChips.replaceChildren(...[...all].map(t=>h("button",{class:"chip","aria-pressed":String(tags.has(t)),onclick:()=>{tags.has(t)?tags.delete(t):tags.add(t);draw()}},t)));
+  };
+  const save=()=>{if(!sel.size){toast("옷을 하나 이상 골라 주세요");return}
+    const name=nm.value.trim()||`${[...tags][0]||"코디"} ${S.outfits.length+1}`;
+    if(isNew)S.outfits.unshift({id:uid(),name,itemIds:[...sel],tags:[...tags]});else Object.assign(o,{name,itemIds:[...sel],tags:[...tags]});
+    persist();close();render();toast(isNew?"코디를 저장했어요":"저장했어요")};
+  let armed=false;
+  const delBtn=!isNew?h("button",{class:"btn danger",onclick:e=>{if(!armed){armed=true;e.target.textContent="한 번 더 누르면 삭제";return}
+    S.outfits=S.outfits.filter(x=>x!==o);for(const d in S.plans){S.plans[d]=S.plans[d].filter(id=>id!==o.id);if(!S.plans[d].length)delete S.plans[d]}
+    persist();close();render();toast("삭제했어요")}},"삭제"):null;
+  const close=openSheet(isNew?"새 코디":"코디 편집",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
+    prevBox,h("label",{class:"field"},h("span",{},"이름"),nm),
+    h("div",{class:"field"},h("span",{},"태그"),tagChips,
+      h("form",{style:"display:flex;gap:6px",onsubmit:e=>{e.preventDefault();const v=newTag.value.trim();if(v){tags.add(v);newTag.value="";draw()}}},
+        h("label",{class:"field"},newTag),h("button",{class:"btn ghost"},"태그 추가"))),
+    h("div",{class:"field"},h("span",{},`옷 고르기 · ${sel.size}개 선택`),catChips),pick,
+    h("div",{class:"actions",style:"position:sticky;bottom:0;background:var(--surface);padding-top:8px"},delBtn,h("button",{class:"btn",onclick:save},"코디 저장"))));
+  draw();
+}
+
+/* ---------- 화면: 캘린더 ---------- */
+let calY=parse(TODAY).getFullYear(),calM=parse(TODAY).getMonth();
+function viewCalendar(){
+  ensureMonth(calY,calM);
+  const first=new Date(calY,calM,1),start=new Date(first);start.setDate(1-first.getDay());
+  const cells=[];for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);cells.push(d);if(i===34&&d.getMonth()!==calM)break}
+  const move=n=>{const d=new Date(calY,calM+n,1);calY=d.getFullYear();calM=d.getMonth();render()};
+  return [
+    h("div",{class:"top"},h("h1",{},"캘린더"),h("button",{class:"loc",onclick:locSheet},S.loc.name," ▾")),
+    wxNote(),
+    h("div",{class:"monthbar",style:"margin:10px 0"},h("button",{class:"iconbtn",onclick:()=>move(-1),"aria-label":"이전 달"},"‹"),
+      h("span",{class:"mt"},`${calY}년 ${calM+1}월`),
+      h("div",{style:"display:flex;gap:6px"},h("button",{class:"chip",onclick:()=>{calY=parse(TODAY).getFullYear();calM=parse(TODAY).getMonth();render()}},"오늘"),
+        h("button",{class:"iconbtn",onclick:()=>move(1),"aria-label":"다음 달"},"›"))),
+    h("div",{class:"cal"},DOW.map((d,i)=>h("div",{class:"dow"+(i===0?" sun":"")},d)),
+      cells.map(d=>{const s=ymd(d),wd=getDay(s),ids=(S.plans[s]||[]).filter(id=>S.outfits.some(o=>o.id===id)),o=S.outfits.find(x=>x.id===ids[0]);
+        return h("button",{class:"cell"+(s===TODAY?" today":"")+(d.getMonth()!==calM?" other":""),onclick:()=>daySheet(s),"aria-label":fmtDate(s)},
+          h("span",{class:"dn"},d.getDate()),
+          h("span",{class:"w"},wd?[h("span",{svg:wxIcon(wd.code)}),h("span",{class:"hi"},wd.max),"/",h("span",{class:"lo"},wd.min)]:""),
+          h("span",{class:"box"},o?collage(o):"+",ids.length>1?h("span",{class:"badge"},ids.length):null))})),
+    h("p",{class:"small muted",style:"margin-top:12px"},"칸마다 그날의 최고/최저 기온을 보여줘요. 지난 날짜는 실제 기록, 앞으로 7일은 예보예요.")
+  ];
+}
+function daySheet(s){
+  const wd=getDay(s);const ids=()=>(S.plans[s]||[]).filter(id=>S.outfits.some(o=>o.id===id));
+  const body=h("div",{style:"display:flex;flex-direction:column;gap:14px"});
+  const draw=()=>{
+    const cur=ids();const f=feel(wd);
+    body.replaceChildren(
+      wd?h("div",{class:"daywx"},h("span",{svg:wxIcon(wd.code)}),h("div",{},h("div",{style:"font-weight:700"},`${wxKind(wd.code).l} · 체감 ${f}℃`),
+        h("div",{class:"small muted num"},`최고 ${wd.max}℃ · 최저 ${wd.min}℃`+(wd.rain?` · 강수 ${wd.rain}mm`:"")+(s>TODAY?" · 예보":"")))):
+        h("div",{class:"daywx small muted"},"이 날의 날씨 정보가 없어요."),
+      h("div",{class:"sec-head"},h("h2",{},s>TODAY?"입을 코디":"입은 코디")),
+      cur.length?h("div",{class:"grid2"},cur.map(id=>{const o=S.outfits.find(x=>x.id===id);return h("div",{class:"rec"},ocard(o,()=>{}),
+        h("button",{class:"btn ghost",onclick:()=>{togglePlan(s,id);draw()}},"빼기"))})):h("div",{class:"small muted"},"아직 기록이 없어요."),
+      S.outfits.length?h("div",{class:"sec-head"},h("h2",{},"코디 추가"),wd&&s>=TODAY?h("span",{class:"small muted"},"날씨에 잘 맞는 순"):null):null,
+      h("div",{class:"grid2"},(wd&&s>=TODAY?recommend(f,99).map(r=>r.o):S.outfits).filter(o=>!cur.includes(o.id)).map(o=>{
+        const sc=wd?scoreOutfit(o,f):null;
+        return h("div",{class:"rec"},ocard(o,()=>{togglePlan(s,o.id);draw()}),sc?h("span",{class:"fitlabel "+sc.dir},FITLABEL[sc.dir]):null)})),
+      !S.outfits.length?h("button",{class:"btn",onclick:()=>{close();builderSheet(null)}},"코디 먼저 만들기"):null);
+  };
+  const close=openSheet(fmtDate(s),body);draw();
+}
+
+/* ---------- 라우팅 ---------- */
+const VIEWS={today:["오늘",viewToday,'<path d="M12 4v1.5M12 18.5V20M4 12h1.5M18.5 12H20M6.3 6.3l1 1M16.7 16.7l1 1M6.3 17.7l1-1M16.7 7.3l1-1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/>'],
+  closet:["옷장",viewCloset,'<path d="M12 7a2 2 0 1 1 2-2M12 7v2L3.5 15.5a1.5 1.5 0 0 0 .9 2.7h15.2a1.5 1.5 0 0 0 .9-2.7L12 9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'],
+  outfits:["코디",viewOutfits,'<rect x="3.5" y="3.5" width="7" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.7"/>'],
+  calendar:["캘린더",viewCalendar,'<rect x="3.5" y="5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>']};
+const route=()=>{const r=location.hash.slice(1);return VIEWS[r]?r:"today"};
+function render(){
+  const r=route();
+  $("#app").replaceChildren(...VIEWS[r][1]().flat(Infinity).filter(Boolean));
+  $("#tabs").replaceChildren(...Object.entries(VIEWS).map(([k,v])=>h("a",{href:"#"+k,"aria-current":k===r?"page":null},h("span",{svg:`<svg viewBox="0 0 24 24" aria-hidden="true">${v[2]}</svg>`}),v[0])));
+}
+window.addEventListener("hashchange",()=>{$("#layer").replaceChildren();window.scrollTo(0,0);render()});
+
+(async()=>{
+  await DB.open();
+  const [items,outfits,plans,loc,ex]=await Promise.all(["items","outfits","plans","loc","example"].map(k=>DB.get(k)));
+  if(items){S.items=items;S.outfits=outfits||[];S.plans=plans||{};S.example=!!ex;
+    // 이전 버전 예시 옷에 세부 종류 채우기
+    if(items.some(i=>i.example&&!i.sub)){const keep=S.items;seedExamples();const ref=Object.fromEntries(S.items.map(i=>[i.id,i.sub]));
+      S.items=keep.map(i=>i.example&&!i.sub&&ref[i.id]?{...i,sub:ref[i.id]}:i);S.outfits=outfits||[];S.plans=plans||{};S.example=!!ex;persist()}}
+  else{seedExamples();persist();DB.set("example",true)}
+  if(loc)S.loc=loc;
+  render();loadWeather();
+})();
+</script>
+
+<script>
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+// 오래 안 써도 브라우저가 데이터를 지우지 않도록 요청
+navigator.storage?.persist?.().catch(() => {});
+</script>
+</body>
+</html>
