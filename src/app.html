@@ -85,6 +85,15 @@ h2{font-size:1.05rem;margin:0;font-weight:700}
 .chips.sub{margin-top:8px}
 .chips.sub .chip{background:transparent;border:1px solid var(--line);padding:4px 10px;font-size:.8rem}
 .chips.sub .chip[aria-pressed="true"]{background:var(--fg);border-color:var(--fg)}
+.collage.edit{touch-action:none;user-select:none;-webkit-user-select:none;outline:1px solid var(--line);overflow:visible}
+.piece{position:absolute;cursor:grab;touch-action:none}
+.piece:active{cursor:grabbing}
+.collage .piece img{position:static;width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+.piece.on{outline:2px dashed var(--accent);outline-offset:1px;border-radius:4px}
+.handle{position:absolute;right:-2px;bottom:-2px;width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid #fff;display:none;cursor:nwse-resize;box-shadow:0 1px 3px rgb(0 0 0 / .3)}
+.piece.on .handle{display:block}
+.edit-bar{display:flex;gap:6px;justify-content:center;margin-top:10px}
+.edit-bar .btn{padding:6px 12px;font-size:.82rem}
 .empty{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
 
 /* 캘린더 */
@@ -286,16 +295,24 @@ const FITLABEL={ok:"딱 맞아요",cold:"조금 추울 수 있어요",warm:"조�
 /* ---------- 콜라주 ---------- */
 const SLOTS={outer:{x:2,y:3,w:50,h:62},top:{x:10,y:36,w:44,h:46},bottom:{x:52,y:6,w:44,h:68},onepiece:{x:16,y:4,w:56,h:82},
   shoes:{x:56,y:76,w:38,h:20},bag:{x:4,y:72,w:28,h:24},acc:{x:72,y:2,w:24,h:22}};
-function collage(o,cls=""){
-  const items=outfitItems(o);const hasOuter=items.some(i=>i.cat==="outer");const seen={};
-  const box=h("div",{class:"collage "+cls});
+// 자동 배치: 종류별 기본 자리 (직접 옮긴 코디는 o.layout이 우선)
+function autoLayout(items){
+  const hasOuter=items.some(i=>i.cat==="outer");const seen={},out={};
   const order=["outer","bottom","onepiece","top","shoes","bag","acc"];
-  items.slice().sort((a,b)=>order.indexOf(a.cat)-order.indexOf(b.cat)).forEach(i=>{
+  items.slice().sort((a,b)=>order.indexOf(a.cat)-order.indexOf(b.cat)).forEach((i,z)=>{
     let s={...SLOTS[i.cat]||SLOTS.acc};
     if(i.cat==="top"&&!hasOuter)s={x:4,y:8,w:48,h:58};
     const k=seen[i.cat]=(seen[i.cat]||0)+1; if(k>1){s.x=Math.min(s.x+(k-1)*10,100-s.w);s.y=Math.min(s.y+(k-1)*8,100-s.h)}
-    box.append(h("img",{src:i.img,alt:i.name,style:`left:${s.x}%;top:${s.y}%;width:${s.w}%;height:${s.h}%`}));
+    out[i.id]={...s,z};
   });
+  return out;
+}
+function layoutOf(o){const items=outfitItems(o),auto=autoLayout(items),L=o.layout||{};
+  return items.map(i=>({i,p:L[i.id]||auto[i.id]})).sort((a,b)=>a.p.z-b.p.z)}
+const posCss=p=>`left:${p.x}%;top:${p.y}%;width:${p.w}%;height:${p.h}%`;
+function collage(o,cls=""){
+  const box=h("div",{class:"collage "+cls});
+  layoutOf(o).forEach(({i,p})=>box.append(h("img",{src:i.img,alt:i.name,style:posCss(p)})));
   return box;
 }
 
@@ -557,21 +574,60 @@ function viewOutfits(){
 }
 function builderSheet(o,preset){
   const isNew=!o;const sel=new Set(o?o.itemIds:preset||[]);const tags=new Set(o?o.tags:[]);let pcat="all";
+  let layout=o?.layout?JSON.parse(JSON.stringify(o.layout)):{};let selId=null;
   const nm=h("input",{id:"oname",value:o?.name||"",placeholder:"예: 월요일 출근룩",maxlength:"30"});
-  const prevBox=h("div",{style:"max-width:240px;width:100%;margin:0 auto"});
+  const prevBox=h("div",{style:"width:100%;max-width:320px;margin:0 auto"});
   const pick=h("div",{class:"grid3"});const catChips=h("div",{class:"chips"});const tagChips=h("div",{class:"chips",style:"flex-wrap:wrap"});
   const newTag=h("input",{id:"newtag",placeholder:"새 태그",maxlength:"12",style:"max-width:140px"});
+  const selItems=()=>[...sel].map(id=>S.items.find(i=>i.id===id)).filter(Boolean);
+  const maxZ=()=>Math.max(0,...Object.values(layout).map(p=>p.z));
+  // 처음 옮길 때 현재 자동 배치를 그대로 고정
+  const ensureLayout=()=>{const auto=autoLayout(selItems());for(const id of sel)if(!layout[id]&&auto[id])layout[id]={...auto[id]}};
+  const fwd=h("button",{class:"btn ghost",disabled:true,onclick:()=>{if(!selId)return;ensureLayout();layout[selId].z=maxZ()+1;drawCanvas()}},"앞으로");
+  const back=h("button",{class:"btn ghost",disabled:true,onclick:()=>{if(!selId)return;ensureLayout();layout[selId].z=Math.min(...Object.values(layout).map(p=>p.z))-1;drawCanvas()}},"뒤로");
+  const reset=h("button",{class:"btn ghost",onclick:()=>{layout={};selId=null;drawCanvas()}},"자동 배치");
+  const select=id=>{selId=id;fwd.disabled=back.disabled=!id;prevBox.querySelectorAll(".piece").forEach(p=>p.classList.toggle("on",p.dataset.id===id))};
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const startDrag=(e,id,el,box)=>{
+    e.preventDefault();e.stopPropagation();ensureLayout();select(id);
+    const mode=e.target.classList.contains("handle")?"resize":"move";
+    const r=box.getBoundingClientRect(),p=layout[id],s={cx:e.clientX,cy:e.clientY,x:p.x,y:p.y,w:p.w,h:p.h};
+    try{el.setPointerCapture(e.pointerId)}catch(_){}
+    const move=ev=>{const dx=(ev.clientX-s.cx)/r.width*100,dy=(ev.clientY-s.cy)/r.height*100;
+      if(mode==="move"){p.x=clamp(s.x+dx,-p.w*.3,100-p.w*.7);p.y=clamp(s.y+dy,-p.h*.3,100-p.h*.7)}
+      else{const nw=clamp(s.w+Math.max(dx,dy*s.w/s.h),10,100);p.w=nw;p.h=s.h*nw/s.w}
+      el.style.cssText=posCss(p)};
+    const up=()=>{el.removeEventListener("pointermove",move);el.removeEventListener("pointerup",up);el.removeEventListener("pointercancel",up)};
+    el.addEventListener("pointermove",move);el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);
+  };
+  const drawCanvas=()=>{
+    if(!sel.size){prevBox.replaceChildren(h("div",{class:"collage",style:"display:grid;place-items:center"},h("span",{class:"muted small"},"아래에서 옷을 골라 주세요")));select(null);return}
+    const box=h("div",{class:"collage edit","aria-label":"코디 배치 편집"});
+    box.addEventListener("pointerdown",e=>{if(e.target===box)select(null)});
+    layoutOf({itemIds:[...sel],layout}).forEach(({i,p})=>{
+      const el=h("div",{class:"piece"+(selId===i.id?" on":""),style:posCss(p),"data-id":i.id},
+        h("img",{src:i.img,alt:i.name,draggable:"false"}),h("span",{class:"handle",title:"크기 조절"}));
+      el.addEventListener("pointerdown",e=>startDrag(e,i.id,el,box));box.append(el)});
+    prevBox.replaceChildren(box,h("div",{class:"edit-bar"},fwd,back,reset),
+      h("div",{class:"small muted",style:"text-align:center"},"옷을 끌어서 옮기고, 파란 점을 끌어 크기를 바꿔요"));
+    select(selId&&sel.has(selId)?selId:null);
+  };
   const draw=()=>{
-    prevBox.replaceChildren(sel.size?collage({itemIds:[...sel]}):h("div",{class:"collage",style:"display:grid;place-items:center"},h("span",{class:"muted small"},"아래에서 옷을 골라 주세요")));
+    drawCanvas();
     catChips.replaceChildren(...[{id:"all",name:"전체"},...CATS].filter(c=>c.id==="all"||S.items.some(i=>i.cat===c.id))
       .map(c=>h("button",{class:"chip","aria-pressed":String(pcat===c.id),onclick:()=>{pcat=c.id;draw()}},c.name)));
-    pick.replaceChildren(...S.items.filter(i=>pcat==="all"||i.cat===pcat).sort(byCloset).map(i=>itemTile(i,{sel:sel.has(i.id),onclick:()=>{sel.has(i.id)?sel.delete(i.id):sel.add(i.id);draw()}})));
+    pick.replaceChildren(...S.items.filter(i=>pcat==="all"||i.cat===pcat).sort(byCloset).map(i=>itemTile(i,{sel:sel.has(i.id),onclick:()=>{
+      if(sel.has(i.id)){sel.delete(i.id);delete layout[i.id];if(selId===i.id)selId=null}
+      else{sel.add(i.id);if(Object.keys(layout).length){const a=autoLayout(selItems())[i.id];layout[i.id]={...a,z:maxZ()+1}}}
+      draw()}})));
     const all=new Set([...allTags(),...tags]);
     tagChips.replaceChildren(...[...all].map(t=>h("button",{class:"chip","aria-pressed":String(tags.has(t)),onclick:()=>{tags.has(t)?tags.delete(t):tags.add(t);draw()}},t)));
   };
   const save=()=>{if(!sel.size){toast("옷을 하나 이상 골라 주세요");return}
     const name=nm.value.trim()||`${[...tags][0]||"코디"} ${S.outfits.length+1}`;
-    if(isNew)S.outfits.unshift({id:uid(),name,itemIds:[...sel],tags:[...tags]});else Object.assign(o,{name,itemIds:[...sel],tags:[...tags]});
+    const L=Object.fromEntries([...sel].filter(id=>layout[id]).map(id=>[id,layout[id]]));
+    const data={name,itemIds:[...sel],tags:[...tags],layout:Object.keys(L).length?L:undefined};
+    if(isNew)S.outfits.unshift({id:uid(),...data});else Object.assign(o,data);
     persist();close();render();toast(isNew?"코디를 저장했어요":"저장했어요")};
   let armed=false;
   const delBtn=!isNew?h("button",{class:"btn danger",onclick:e=>{if(!armed){armed=true;e.target.textContent="한 번 더 누르면 삭제";return}

@@ -1,5 +1,5 @@
 // 앱 화면은 오프라인에서도 열리게 캐시, 날씨는 항상 네트워크에서 새로 받기
-const VERSION = "oknalssi-v1";
+const VERSION = "oknalssi-v2";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
