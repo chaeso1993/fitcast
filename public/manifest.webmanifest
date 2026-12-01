@@ -1,6 +1,6 @@
 {
-  "name": "옷날씨",
-  "short_name": "옷날씨",
+  "name": "Fitcast · 날씨 코디 캘린더",
+  "short_name": "Fitcast",
   "description": "날씨로 고르는 내 옷장 · 코디 · 코디 캘린더",
   "lang": "ko",
   "start_url": "./#today",

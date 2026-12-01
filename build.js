@@ -7,8 +7,8 @@ const head = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>옷날씨</title>
-<meta name="description" content="날씨로 고르는 내 옷장 · 코디 · 코디 캘린더">
+<title>Fitcast</title>
+<meta name="description" content="Fitcast · 날씨로 고르는 내 옷장, 코디, 코디 캘린더">
 <meta name="theme-color" content="#f1f4f5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131b20" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -16,7 +16,7 @@ const head = `<!doctype html>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="옷날씨">
+<meta name="apple-mobile-web-app-title" content="Fitcast">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
