@@ -756,18 +756,24 @@ function itemSheet(item){
 /* ---------- 화면: 코디 ---------- */
 let outfitTag="all";
 function allTags(){const s=new Set(DEFAULT_TAGS);S.outfits.forEach(o=>o.tags.forEach(t=>s.add(t)));return [...s]}
-function ocard(o,onclick){const r=outfitRange(o);
+function ocard(o,onclick,worn){const r=outfitRange(o);
   return h("button",{class:"ocard",onclick:onclick||(()=>builderSheet(o))},collage(o),
-    h("span",{class:"m"},o.tags.map(t=>h("span",{class:"tag"},t)),r?h("span",{class:"num"},r.lo<=r.hi?`${r.lo}~${r.hi}℃`:"기온 범위 겹침 없음"):null))}
+    h("span",{class:"m"},o.tags.map(t=>h("span",{class:"tag"},t)),r?h("span",{class:"num"},r.lo<=r.hi?`${r.lo}~${r.hi}℃`:"기온 범위 겹침 없음"):null),
+    worn!==undefined?h("span",{class:"m"},worn?`마지막 착용 ${fmtDate(worn)}`:"아직 안 입었어요"):null)}
+// 코디별 마지막으로 입은 날 (오늘까지의 기록만, 앞으로 입을 계획은 제외)
+function lastWornMap(){const m={};for(const d in S.plans){if(d>TODAY)continue;S.plans[d].forEach(id=>{if(!m[id]||d>m[id])m[id]=d})}return m}
 function viewOutfits(){
   const used=allTags().filter(t=>S.outfits.some(o=>o.tags.includes(t)));
-  const list=S.outfits.filter(o=>outfitTag==="all"||o.tags.includes(outfitTag));
+  const worn=lastWornMap();
+  // 정렬: 입은 적 없는 코디 먼저(저장한 순서), 그다음 마지막으로 입은 날이 최근인 순
+  const list=S.outfits.filter(o=>outfitTag==="all"||o.tags.includes(outfitTag)).map((o,i)=>({o,i,w:worn[o.id]||""}))
+    .sort((a,b)=>(!a.w&&!b.w)?a.i-b.i:!a.w?-1:!b.w?1:b.w.localeCompare(a.w)).map(x=>x.o);
   return [
     h("div",{class:"top"},h("h1",{},"코디"),h("button",{class:"btn",onclick:()=>builderSheet(null)},"+ 새 코디")),
     exampleNote(),
     h("div",{class:"chips",style:"margin-top:12px"},h("button",{class:"chip","aria-pressed":String(outfitTag==="all"),onclick:()=>{outfitTag="all";render()}},`전체 ${S.outfits.length}`),
       used.map(t=>h("button",{class:"chip","aria-pressed":String(outfitTag===t),onclick:()=>{outfitTag=t;render()}},t))),
-    list.length?h("div",{class:"grid2",style:"margin-top:12px"},list.map(o=>ocard(o))):
+    list.length?h("div",{class:"grid2",style:"margin-top:12px"},list.map(o=>ocard(o,null,worn[o.id]||null))):
       h("div",{class:"empty",style:"margin-top:12px"},S.items.length?"옷장의 옷을 골라 코디를 만들어 보세요.":"먼저 옷장에 옷을 추가해 주세요.",
         h("button",{class:"btn",onclick:()=>S.items.length?builderSheet(null):(location.hash="closet")},S.items.length?"코디 만들기":"옷장으로 가기"))
   ];
