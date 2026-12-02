@@ -606,7 +606,8 @@ function viewToday(){
       h("div",{class:"empty"},"비슷한 날씨에 입은 기록이 아직 없어요. 캘린더에 입은 코디를 기록해 두면 여기에 모여요.",
         h("button",{class:"btn ghost",onclick:()=>location.hash="calendar"},"캘린더로 가기")));
 
-  return [top,moveNote(),wxNote(),card,ySec,simSec];
+  const credit=h("p",{class:"small muted",style:"margin-top:24px;text-align:center"},"날씨 정보: ",h("a",{href:"https://open-meteo.com/",target:"_blank",rel:"noopener",style:"color:inherit"},"Open-Meteo.com"));
+  return [top,moveNote(),wxNote(),card,ySec,simSec,credit];
 }
 function togglePlan(d,id){const a=S.plans[d]||[];S.plans[d]=a.includes(id)?a.filter(x=>x!==id):[...a,id];if(!S.plans[d].length)delete S.plans[d];
   persist();render();toast(a.includes(id)?"캘린더에서 뺐어요":"캘린더에 기록했어요")}
@@ -1005,7 +1006,7 @@ function viewCalendar(){
           h("span",{class:"dn"},d.getDate()),
           h("span",{class:"w"},wd?[h("span",{svg:wxIcon(wd.code)}),h("span",{class:"hi"},wd.max),"/",h("span",{class:"lo"},wd.min)]:""),
           h("span",{class:"box"},o?collage(o):"+",ids.length>1?h("span",{class:"badge"},ids.length):null))})),
-    h("p",{class:"small muted",style:"margin-top:12px"},"칸마다 그날의 최고/최저 기온을 보여줘요. 지난 날짜는 실제 기록, 앞으로 7일은 예보예요. 테두리가 파란 칸은 여행 기간이라 여행지 날씨예요."),
+    h("p",{class:"small muted",style:"margin-top:12px"},"날씨 정보: Open-Meteo.com. 칸마다 그날의 최고/최저 기온을 보여줘요. 지난 날짜는 실제 기록, 앞으로 7일은 예보예요. 테두리가 파란 칸은 여행 기간이라 여행지 날씨예요."),
     h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"여행"),h("button",{class:"linkbtn",onclick:()=>tripSheet(null)},"+ 여행 추가")),
       S.trips.length?h("div",{class:"trips"},S.trips.slice().sort((a,b)=>b.start.localeCompare(a.start)).map(t=>h("button",{class:"tripitem",onclick:()=>tripSheet(t)},
         h("span",{style:"font-weight:600"},t.name),h("span",{class:"small muted"},`${fmtDate(t.start)} ~ ${fmtDate(t.end)}`+(t.excl?" · 비슷한 날씨에서 뺌":""))))):
