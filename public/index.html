@@ -124,7 +124,7 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .edit-bar .btn{padding:6px 12px;font-size:.82rem}
 .imp-list{display:flex;flex-direction:column;gap:8px}
 .imp-row{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:8px}
-.imp-thumb{width:64px;height:64px;background:var(--tile);border-radius:8px;overflow:hidden}
+.imp-thumb{width:64px;height:64px;background:var(--tile);border-radius:8px;overflow:hidden;border:0;padding:0}
 .imp-thumb img{width:100%;height:100%;object-fit:contain}
 .imp-fields{display:flex;flex-direction:column;gap:6px;min-width:0}
 .imp-fields input{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);min-width:0;width:100%}
@@ -136,6 +136,17 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .place b{font-weight:600}
 .trips{display:flex;flex-direction:column;gap:6px}
 .tripitem{border:1px solid var(--line);background:var(--surface);border-left:3px solid var(--accent);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;text-align:left}
+.crop-ov{position:fixed;inset:0;z-index:50;background:rgb(10 25 35 / .55);display:grid;place-items:center;
+  padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.crop-box{background:var(--surface);border-radius:16px;padding:12px 16px 16px;width:100%;max-width:520px;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.crop-stage{position:relative;align-self:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;line-height:0;border-radius:6px}
+.crop-stage img{display:block;max-width:100%;max-height:56vh;max-height:56dvh;width:auto;height:auto;pointer-events:none}
+.crop-rect{position:absolute;outline:2px solid #fff;box-shadow:0 0 0 9999px rgb(0 0 0 / .45);cursor:move;touch-action:none}
+.crop-h{position:absolute;width:24px;height:24px;border:3px solid #fff;touch-action:none}
+.crop-h.nw{left:-4px;top:-4px;border-right:0;border-bottom:0;cursor:nwse-resize}
+.crop-h.ne{right:-4px;top:-4px;border-left:0;border-bottom:0;cursor:nesw-resize}
+.crop-h.sw{left:-4px;bottom:-4px;border-right:0;border-top:0;cursor:nesw-resize}
+.crop-h.se{right:-4px;bottom:-4px;border-left:0;border-top:0;cursor:nwse-resize}
 .empty{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
 
 /* 캘린더 */
@@ -712,6 +723,8 @@ function photoSheet(o){
   let armed=false;
   const close=openSheet("가져온 코디",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
     h("div",{style:"max-width:300px;width:100%;margin:0 auto"},collage(o)),
+    h("div",{class:"actions",style:"justify-content:center"},h("button",{class:"btn ghost",onclick:async()=>{const im=await toImage(o.photo);
+      openCropper(im,{x:0,y:0,w:im.naturalWidth,h:im.naturalHeight},c=>{o.photo=renderCrop(im,c);persist();close();render();photoSheet(o);toast("사진을 잘랐어요")})}},"사진 다시 자르기")),
     dates.length?h("div",{class:"small muted"},"입은 날: "+dates.map(fmtDate).join(", ")):null,
     h("div",{class:"field"},h("span",{},"태그"),tagChips),
     h("div",{class:"actions"},
@@ -721,45 +734,108 @@ function photoSheet(o){
       h("button",{class:"btn",onclick:()=>{o.tags=[...tags];persist();close();render();toast("저장했어요")}},"저장"))));
   drawTags();
 }
+/* 사진 자르기: 원본 → 여백 자동 맞춤, 직접 자르기 */
+function toImage(url){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=url})}
+async function prepSource(file){ // 큰 사진은 줄여서 원본 보관
+  const im=await loadImg(file);const sc=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight));
+  const c=document.createElement("canvas");c.width=Math.round(im.naturalWidth*sc);c.height=Math.round(im.naturalHeight*sc);
+  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+  return toImage(c.toDataURL("image/jpeg",.92));
+}
+function autoCrop(im){ // 가장자리 배경색과 다른 부분만 남기고 여백 자르기 (배경은 지우지 않음)
+  const W0=im.naturalWidth,H0=im.naturalHeight,sc=Math.min(1,320/Math.max(W0,H0)),w=Math.max(1,Math.round(W0*sc)),hh=Math.max(1,Math.round(H0*sc));
+  const c=document.createElement("canvas");c.width=w;c.height=hh;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(im,0,0,w,hh);
+  const p=x.getImageData(0,0,w,hh).data;const bg=[p[0],p[1],p[2]];
+  let x0=w,y0=hh,x1=-1,y1=-1;
+  for(let j=0;j<hh;j++)for(let i=0;i<w;i++){const k=(j*w+i)*4;const d=Math.abs(p[k]-bg[0])+Math.abs(p[k+1]-bg[1])+Math.abs(p[k+2]-bg[2]);
+    if(d>36){if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j}}
+  if(x1<0)return {x:0,y:0,w:W0,h:H0};
+  const pad=Math.round(Math.max(x1-x0,y1-y0)*.04);
+  x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w-1,x1+pad);y1=Math.min(hh-1,y1+pad);
+  return {x:x0/sc,y:y0/sc,w:(x1-x0+1)/sc,h:(y1-y0+1)/sc};
+}
+function renderCrop(im,r){
+  const sc=Math.min(1,1000/Math.max(r.w,r.h));const c=document.createElement("canvas");c.width=Math.max(1,Math.round(r.w*sc));c.height=Math.max(1,Math.round(r.h*sc));
+  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,r.x,r.y,r.w,r.h,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",.88);
+}
+function openCropper(im,start,onApply){
+  const W0=im.naturalWidth,H0=im.naturalHeight;let r={...start},ratio=0;
+  const rect=h("div",{class:"crop-rect"},...["nw","ne","sw","se"].map(k=>h("span",{class:"crop-h "+k,"data-k":k})));
+  const disp=h("img",{src:im.src,alt:"자를 사진",draggable:"false"});
+  const stage=h("div",{class:"crop-stage"},disp,rect);
+  let S0=1;const place=()=>{S0=disp.clientWidth/W0;rect.style.cssText=`left:${r.x*S0}px;top:${r.y*S0}px;width:${r.w*S0}px;height:${r.h*S0}px`};
+  const clampR=()=>{r.w=Math.min(r.w,W0);r.h=Math.min(r.h,H0);r.x=Math.max(0,Math.min(W0-r.w,r.x));r.y=Math.max(0,Math.min(H0-r.h,r.y))};
+  const setRatio=q=>{ratio=q;if(q){const cx=r.x+r.w/2,cy=r.y+r.h/2;let w=r.w,hh=w/q;if(hh>r.h){hh=r.h;w=hh*q}
+      if(w>W0){w=W0;hh=w/q}if(hh>H0){hh=H0;w=hh*q}r={x:cx-w/2,y:cy-hh/2,w,h:hh};clampR()}place();drawChips()};
+  const chips=h("div",{class:"chips",style:"justify-content:center;flex-wrap:wrap"});
+  const RAT=[["자유",0],["1:1",1],["3:4",3/4],["4:3",4/3]];
+  const drawChips=()=>chips.replaceChildren(...RAT.map(([l,q])=>h("button",{class:"chip","aria-pressed":String(ratio===q),onclick:()=>setRatio(q)},l)),
+    h("button",{class:"chip",onclick:()=>{ratio=0;r=autoCrop(im);place();drawChips()}},"여백 자동"),
+    h("button",{class:"chip",onclick:()=>{ratio=0;r={x:0,y:0,w:W0,h:H0};place();drawChips()}},"원본"));
+  stage.addEventListener("pointerdown",e=>{
+    const k=e.target.dataset?.k;if(!k&&e.target!==rect)return;e.preventDefault();
+    const s={cx:e.clientX,cy:e.clientY,...r};try{stage.setPointerCapture(e.pointerId)}catch(_){}
+    const mv=ev=>{const dx=(ev.clientX-s.cx)/S0,dy=(ev.clientY-s.cy)/S0,min=40/S0;
+      if(!k){r.x=s.x+dx;r.y=s.y+dy;clampR()}
+      else{let x0=s.x,y0=s.y,x1=s.x+s.w,y1=s.y+s.h;
+        if(k.includes("w"))x0=Math.min(x1-min,Math.max(0,s.x+dx));if(k.includes("e"))x1=Math.max(x0+min,Math.min(W0,x1+dx));
+        if(k.includes("n"))y0=Math.min(y1-min,Math.max(0,s.y+dy));if(k.includes("s"))y1=Math.max(y0+min,Math.min(H0,y1+dy));
+        let w=x1-x0,hh=y1-y0;
+        if(ratio){if(w/hh>ratio)w=hh*ratio;else hh=w/ratio;
+          if(k.includes("w"))x0=x1-w;if(k.includes("n"))y0=y1-hh}
+        r={x:x0,y:y0,w,h:hh}}
+      place()};
+    const up=()=>{stage.removeEventListener("pointermove",mv);stage.removeEventListener("pointerup",up);stage.removeEventListener("pointercancel",up)};
+    stage.addEventListener("pointermove",mv);stage.addEventListener("pointerup",up);stage.addEventListener("pointercancel",up)});
+  const ov=h("div",{class:"crop-ov",role:"dialog","aria-modal":"true","aria-label":"사진 자르기"},
+    h("div",{class:"crop-box"},
+      h("div",{class:"sheet-head",style:"position:static"},h("h3",{},"사진 자르기"),h("button",{class:"iconbtn","aria-label":"닫기",onclick:()=>ov.remove()},"×")),
+      stage,chips,
+      h("div",{class:"small muted",style:"text-align:center"},"네모를 끌어 옮기고, 모서리를 끌어 크기를 바꿔요"),
+      h("div",{class:"actions"},h("button",{class:"btn ghost",onclick:()=>ov.remove()},"취소"),h("button",{class:"btn",onclick:()=>{ov.remove();onApply({...r})}},"적용"))));
+  document.body.append(ov);
+  disp.complete?place():disp.addEventListener("load",place);
+  addEventListener("resize",place,{once:true});drawChips();
+}
 function importSheet(fixedDate){
   let rows=[];const tags=new Set();let busy=false;
   const list=h("div",{class:"imp-list"});const tagChips=h("div",{class:"chips",style:"flex-wrap:wrap"});
-  const trim=h("input",{type:"checkbox",id:"imptrim",checked:true});
   const start=h("input",{type:"date",id:"impstart",value:fixedDate||addDays(TODAY,-1)});
   const status=h("div",{class:"small muted"});
   const submit=h("button",{class:"btn",disabled:true,onclick:()=>save()},"캘린더에 추가");
   const fillDates=()=>{rows.forEach((r,i)=>r.date=start.value?addDays(start.value,i):"");draw()};
   const draw=()=>{
     list.replaceChildren(...rows.map((r,i)=>h("div",{class:"imp-row"},
-      h("div",{class:"imp-thumb"},h("img",{src:r.photo,alt:""})),
+      h("button",{class:"imp-thumb","aria-label":`${i+1}번째 사진 자르기`,onclick:()=>crop(r)},h("img",{src:r.photo,alt:""})),
       h("div",{class:"imp-fields"},
         h("input",{type:"date",value:r.date,"aria-label":`${i+1}번째 코디 날짜`,onchange:e=>{r.date=e.target.value;count()}}),
-),
+        h("button",{class:"btn ghost",style:"padding:6px 10px;font-size:.82rem",onclick:()=>crop(r)},"자르기")),
       h("button",{class:"iconbtn","aria-label":"빼기",onclick:()=>{rows.splice(i,1);draw()}},"×"))));
     tagChips.replaceChildren(...[...new Set([...allTags(),...tags])].map(t=>h("button",{class:"chip","aria-pressed":String(tags.has(t)),onclick:()=>{tags.has(t)?tags.delete(t):tags.add(t);draw()}},t)));
     count();
   };
+  const crop=r=>openCropper(r.src,r.crop,c=>{r.crop=c;r.photo=renderCrop(r.src,c);draw()});
   const count=()=>{const n=rows.filter(r=>r.date).length;submit.disabled=!rows.length||busy;
     submit.textContent=rows.length?(n?`${rows.length}개 저장 · ${n}일 캘린더에 추가`:`${rows.length}개 코디로 저장`):"캘린더에 추가"};
   const file=h("input",{type:"file",accept:"image/*",multiple:true,id:"impfile",onchange:async e=>{
     const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));if(!files.length)return;
     busy=true;count();let fail=0;
-    for(let k=0;k<files.length;k++){status.textContent=`사진 정리 중… ${k+1}/${files.length}`;
-      try{const im=await loadImg(files[k]);rows.push({photo:removeBg(im,18,trim.checked),date:"",name:""})}catch(_){fail++}
+    for(let k=0;k<files.length;k++){status.textContent=`사진 준비 중… ${k+1}/${files.length}`;
+      try{const src=await prepSource(files[k]);const c=autoCrop(src);rows.push({src,crop:c,photo:renderCrop(src,c),date:""})}catch(_){fail++}
       await new Promise(r=>setTimeout(r,0))}
     busy=false;status.textContent=fail?`${fail}장은 열 수 없어서 뺐어요.`:"";e.target.value="";fillDates()}});
   const save=()=>{
-    const base=S.outfits.length;let firstDate=null;
-    rows.forEach((r,i)=>{const o={id:uid(),name:"",itemIds:[],tags:[...tags],photo:r.photo,imported:true};
+    let firstDate=null;
+    rows.forEach(r=>{const o={id:uid(),name:"",itemIds:[],tags:[...tags],photo:r.photo,imported:true};
       S.outfits.push(o);if(r.date){(S.plans[r.date]=S.plans[r.date]||[]).push(o.id);if(!firstDate||r.date<firstDate)firstDate=r.date}});
     persist();close();
     if(firstDate){const d=parse(firstDate);calY=d.getFullYear();calM=d.getMonth()}
     location.hash==="#calendar"?render():(location.hash="calendar");
     toast(`${rows.length}개 코디를 가져왔어요`)};
   const close=openSheet("코디 사진 가져오기",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
-    h("div",{class:"note"},"다른 앱에서 저장하거나 캡처한 코디 이미지를 여러 장 한꺼번에 고를 수 있어요. 파일 이름 순서대로 시작 날짜부터 하루씩 날짜가 채워지고, 날짜는 한 장씩 바꿀 수 있어요."),
+    h("div",{class:"note"},"다른 앱에서 저장하거나 캡처한 코디 이미지를 여러 장 한꺼번에 고를 수 있어요. 위아래 여백은 자동으로 잘라 맞추고, 사진마다 '자르기'로 직접 조정할 수 있어요."),
     h("label",{class:"drop"},file,h("span",{style:"font-weight:600;color:var(--fg)"},"사진 고르기 (여러 장 가능)")),
-    h("label",{class:"toggle"},trim,"사진 가장자리 여백·배경 지우기"),
     status,
     h("div",{class:"row"},h("label",{class:"field"},h("span",{},"시작 날짜"),start),
       h("div",{class:"field"},h("span",{}," "),h("button",{class:"btn ghost",onclick:fillDates},"하루씩 다시 채우기"))),
