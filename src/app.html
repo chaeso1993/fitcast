@@ -46,6 +46,7 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;border:0;background:var(--chip);padding:6px 12px;border-radius:999px;font-size:.85rem;white-space:nowrap}
 .chip[aria-pressed="true"]{background:var(--btn);color:var(--btn-ink);font-weight:500}
+.note + .note{margin-top:8px}
 .note{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;font-size:.82rem;color:var(--muted)}
 
 /* 날씨 카드 */
@@ -382,9 +383,19 @@ function seedExamples(){
   S.example=true;
 }
 function clearExamples(){
-  S.items=S.items.filter(i=>!i.example);S.outfits=S.outfits.filter(o=>!o.example);
+  const exItems=new Set(S.items.filter(i=>i.example).map(i=>i.id));
+  S.items=S.items.filter(i=>!i.example);
+  // 직접 만든 코디에 예시 옷이 섞여 있으면 그 옷만 빼고, 옷이 하나도 안 남으면 코디도 지움
+  S.outfits=S.outfits.filter(o=>!o.example).map(o=>{if(o.photo)return o;const ids=o.itemIds.filter(id=>!exItems.has(id));
+    if(o.layout)exItems.forEach(id=>delete o.layout[id]);return {...o,itemIds:ids}}).filter(o=>o.photo||o.itemIds.length);
   const ok=new Set(S.outfits.map(o=>o.id));for(const d in S.plans){S.plans[d]=S.plans[d].filter(id=>ok.has(id));if(!S.plans[d].length)delete S.plans[d]}
-  S.example=false;DB.set("example",false);persist();render();toast("예시를 지웠어요");
+  S.example=false;DB.set("example",false);persist();render();toast("예시 옷·코디·캘린더 기록을 모두 지웠어요");
+}
+function exampleNote(){
+  if(!S.example)return null;let armed=false;
+  return h("div",{class:"note",style:"display:flex;justify-content:space-between;align-items:center;gap:8px"},
+    h("span",{},"지금은 예시 옷·코디·캘린더 기록이 들어 있어요. 직접 등록한 것은 지워지지 않아요."),
+    h("button",{class:"linkbtn",onclick:e=>{if(!armed){armed=true;e.target.textContent="한 번 더 누르면 지워요";return}clearExamples()}},"예시 모두 지우기"));
 }
 
 /* ---------- 배경 제거 (가장자리에서 배경색을 따라 지우기) ---------- */
@@ -531,8 +542,7 @@ function viewCloset(){
       return n?h("button",{class:"chip","aria-pressed":String(closetSub===s),onclick:()=>{closetSub=s;render()}},`${s} ${n}`):null}));
   return [
     h("div",{class:"top"},h("h1",{},"옷장"),h("button",{class:"btn",onclick:()=>itemSheet(null)},"+ 옷 추가")),
-    S.example?h("div",{class:"note",style:"display:flex;justify-content:space-between;align-items:center;gap:8px"},
-      h("span",{},"지금은 예시 옷이 들어 있어요."),h("button",{class:"linkbtn",onclick:clearExamples},"예시 지우기")):null,
+    exampleNote(),
     h("div",{class:"chips",style:"margin-top:12px"},
       [{id:"all",name:"전체"},...CATS].map(c=>{const n=c.id==="all"?S.items.length:S.items.filter(i=>i.cat===c.id).length;
         return (n||c.id==="all")?h("button",{class:"chip","aria-pressed":String(closetCat===c.id),onclick:()=>{closetCat=c.id;closetSub="all";render()}},`${c.name} ${n}`):null})),
@@ -590,6 +600,7 @@ function viewOutfits(){
   const list=S.outfits.filter(o=>outfitTag==="all"||o.tags.includes(outfitTag));
   return [
     h("div",{class:"top"},h("h1",{},"코디"),h("button",{class:"btn",onclick:()=>builderSheet(null)},"+ 새 코디")),
+    exampleNote(),
     h("div",{class:"chips"},h("button",{class:"chip","aria-pressed":String(outfitTag==="all"),onclick:()=>{outfitTag="all";render()}},`전체 ${S.outfits.length}`),
       used.map(t=>h("button",{class:"chip","aria-pressed":String(outfitTag===t),onclick:()=>{outfitTag=t;render()}},t))),
     list.length?h("div",{class:"grid2",style:"margin-top:12px"},list.map(o=>ocard(o))):
@@ -805,7 +816,7 @@ function viewCalendar(){
   const move=n=>{const d=new Date(calY,calM+n,1);calY=d.getFullYear();calM=d.getMonth();render()};
   return [
     h("div",{class:"top"},h("h1",{},"캘린더"),h("div",{style:"display:flex;gap:6px"},h("button",{class:"loc",onclick:()=>importSheet()},"코디 가져오기"),h("button",{class:"loc",onclick:locSheet},S.loc.name," ▾"))),
-    wxNote(),
+    exampleNote(),wxNote(),
     h("div",{class:"monthbar",style:"margin:10px 0"},h("button",{class:"iconbtn",onclick:()=>move(-1),"aria-label":"이전 달"},"‹"),
       h("span",{class:"mt"},`${calY}년 ${calM+1}월`),
       h("div",{style:"display:flex;gap:6px"},h("button",{class:"chip",onclick:()=>{calY=parse(TODAY).getFullYear();calM=parse(TODAY).getMonth();render()}},"오늘"),
