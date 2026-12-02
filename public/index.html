@@ -150,6 +150,15 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .crop-h.ne{right:-4px;top:-4px;border-left:0;border-bottom:0;cursor:nesw-resize}
 .crop-h.sw{left:-4px;bottom:-4px;border-right:0;border-top:0;cursor:nesw-resize}
 .crop-h.se{right:-4px;bottom:-4px;border-left:0;border-top:0;cursor:nwse-resize}
+.models{display:flex;flex-direction:column;gap:6px}
+.model{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;text-align:left}
+.model.on{border-color:var(--accent);background:var(--accent-soft)}
+.model:disabled{opacity:.5;cursor:default}
+.model .mn{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.model .mn b{font-weight:600}
+.model .mv{white-space:nowrap;font-size:.9rem}
+.model .lo{color:var(--cold)} .model .hi{color:var(--warm)}
+.tag.best{background:var(--btn);color:var(--btn-ink)}
 .empty{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
 
 /* 캘린더 */
@@ -249,7 +258,7 @@ const DB={db:null,
   get(k){return this.read(k).catch(()=>undefined)},
   set(k,v){if(!this.db||this.broken)return;try{this.db.transaction("kv","readwrite").objectStore("kv").put(v,k)}catch(e){}}
 };
-const S={items:[],outfits:[],plans:{},trips:[],loc:{name:"서울",lat:37.5665,lon:126.978}};
+const S={items:[],outfits:[],plans:{},trips:[],wxModel:"best_match",loc:{name:"서울",lat:37.5665,lon:126.978}};
 const persist=()=>{DB.set("items",S.items);DB.set("outfits",S.outfits);DB.set("plans",S.plans);DB.set("loc",S.loc)};
 
 /* ---------- 카테고리 ---------- */
@@ -324,7 +333,10 @@ async function loadWeather(){
   const {lat,lon}=S.loc;
   try{
     const j=await fetchJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=${DAILY}&timezone=auto&past_days=92&forecast_days=7&wind_speed_unit=ms`);
-    ingest(j.daily);W.current=j.current;W.live=true;W.status="live";S.trips.forEach(loadTrip);
+    ingest(j.daily);W.current=j.current;W.live=true;W.status="live";
+    if(modelParam()){try{const m=await fetchJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code&daily=${DAILY}&timezone=auto&past_days=3&forecast_days=7&wind_speed_unit=ms${modelParam()}`);
+      ingest(m.daily);if(m.current?.temperature_2m!=null)W.current={...W.current,...Object.fromEntries(Object.entries(m.current).filter(([k,v])=>v!=null))}}catch(e){}}
+    S.trips.forEach(loadTrip);
   }catch(e){W.live=false;W.current=null;W.status="sample"}
   render();
 }
@@ -550,6 +562,39 @@ function openSheet(title,body,onClose){
   return close;
 }
 
+/* ---------- 날씨 모델 고르기 (Open-Meteo 안의 예보 모델) ---------- */
+const WX_MODELS=[["best_match","자동 (기본)","여러 모델 중 Open-Meteo가 고른 값"],["kma_seamless","KMA","한국 기상청"],["jma_seamless","JMA","일본 기상청"],
+  ["ecmwf_ifs025","ECMWF","유럽중기예보센터"],["gfs_seamless","GFS","미국 해양대기청"],["icon_seamless","ICON","독일 기상청"],
+  ["ukmo_seamless","UKMO","영국 기상청"],["meteofrance_seamless","Météo-France","프랑스 기상청"],["gem_seamless","GEM","캐나다 기상청"],["cma_grapes_global","CMA","중국 기상국"]];
+const modelName=m=>{const x=WX_MODELS.find(w=>w[0]===m);return x?(m==="best_match"?x[1]:`${x[1]} · ${x[2]}`):m};
+const modelParam=()=>S.wxModel&&S.wxModel!=="best_match"?`&models=${S.wxModel}`:"";
+function modelSheet(){
+  const list=h("div",{class:"models"});const res={};let loading=true;
+  const myLo=h("input",{type:"number",id:"mylo",placeholder:"최저",inputmode:"numeric"}),myHi=h("input",{type:"number",id:"myhi",placeholder:"최고",inputmode:"numeric"});
+  const draw=()=>{
+    const lo=parseFloat(myLo.value),hi=parseFloat(myHi.value),has=!isNaN(hi)||!isNaN(lo);
+    const score=r=>(isNaN(hi)?0:Math.abs(r.max-hi))+(isNaN(lo)?0:Math.abs(r.min-lo));
+    const ok=WX_MODELS.filter(([m])=>res[m]&&!res[m].err);
+    const best=has&&ok.length?ok.reduce((a,b)=>score(res[a[0]])<=score(res[b[0]])?a:b)[0]:null;
+    list.replaceChildren(...WX_MODELS.map(([m,n,d])=>{const r=res[m];const on=(S.wxModel||"best_match")===m;
+      return h("button",{class:"model"+(on?" on":""),disabled:!r||r.err?true:null,onclick:()=>{S.wxModel=m;DB.set("wxModel",m);close();loadWeather();toast(`${n} 모델로 바꿨어요`)}},
+        h("span",{class:"mn"},h("b",{},n),h("span",{class:"small muted"},d),m===best?h("span",{class:"tag best"},"가장 비슷"):null,on?h("span",{class:"tag"},"사용 중"):null),
+        h("span",{class:"mv num"},!r?(loading?"…":"–"):r.err?"데이터 없음":[h("span",{class:"lo"},`${r.min}°`)," / ",h("span",{class:"hi"},`${r.max}°`),r.now!=null?h("span",{class:"small muted"},`  지금 ${r.now}°`):null]))}));
+  };
+  myLo.addEventListener("input",draw);myHi.addEventListener("input",draw);
+  const close=openSheet("날씨 모델",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
+    h("div",{class:"note"},`${S.loc.name}의 오늘 최저/최고 기온을 예보 모델별로 보여줘요. 아이폰 날씨 앱과 가장 비슷한 모델을 고르면 앞으로 그 모델 값을 써요. 지난 날씨 기록과 여행지 날씨는 모델과 상관없이 같은 기록을 써요.`),
+    h("div",{class:"field"},h("span",{},"아이폰 날씨 앱의 오늘 기온 (넣으면 가장 비슷한 모델을 표시해요)"),h("div",{class:"row"},myLo,myHi)),
+    list));
+  draw();
+  Promise.all(WX_MODELS.map(async([m])=>{
+    try{const j=await fetchJSON(`https://api.open-meteo.com/v1/forecast?latitude=${S.loc.lat}&longitude=${S.loc.lon}&current=temperature_2m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1&models=${m}`);
+      const mx=j.daily?.temperature_2m_max?.[0],mn=j.daily?.temperature_2m_min?.[0];
+      res[m]=mx==null||mn==null?{err:true}:{max:Math.round(mx),min:Math.round(mn),now:j.current?.temperature_2m!=null?Math.round(j.current.temperature_2m):null}}
+    catch(e){res[m]={err:true}}
+    draw()})).then(()=>{loading=false;draw();if(WX_MODELS.every(([m])=>res[m].err))list.prepend(h("div",{class:"small muted"},"지금은 날씨 모델을 불러올 수 없어요. 인터넷 연결을 확인하거나, Claude 미리보기가 아닌 Fitcast 앱에서 열어 주세요."))});
+}
+
 /* ---------- 화면: 오늘 ---------- */
 function wxNote(){
   if(W.status==="loading")return h("div",{class:"note"},"날씨를 불러오는 중…");
@@ -608,7 +653,7 @@ function viewToday(){
       h("div",{class:"empty"},"비슷한 날씨에 입은 기록이 아직 없어요. 캘린더에 입은 코디를 기록해 두면 여기에 모여요.",
         h("button",{class:"btn ghost",onclick:()=>location.hash="calendar"},"캘린더로 가기")));
 
-  const credit=h("p",{class:"small muted",style:"margin-top:24px;text-align:center"},"날씨 정보: ",h("a",{href:"https://open-meteo.com/",target:"_blank",rel:"noopener",style:"color:inherit"},"Open-Meteo.com"));
+  const credit=h("p",{class:"small muted",style:"margin-top:24px;text-align:center"},"날씨 정보: ",h("a",{href:"https://open-meteo.com/",target:"_blank",rel:"noopener",style:"color:inherit"},"Open-Meteo.com"),` · 모델: ${modelName(S.wxModel||"best_match")} `,h("button",{class:"linkbtn",style:"font-size:inherit",onclick:modelSheet},"바꾸기"));
   return [top,moveNote(),wxNote(),card,ySec,simSec,credit];
 }
 function togglePlan(d,id){const a=S.plans[d]||[];S.plans[d]=a.includes(id)?a.filter(x=>x!==id):[...a,id];if(!S.plans[d].length)delete S.plans[d];
@@ -632,7 +677,9 @@ function locSheet(){
     h("button",{class:"btn",onclick:geo},"현재 위치 사용"),
     h("form",{style:"display:flex;gap:6px",onsubmit:e=>{e.preventDefault();search()}},h("label",{class:"field",style:"flex:1"},h("span",{},"검색"),q),
       h("button",{class:"btn ghost",style:"align-self:flex-end"},"찾기")),res,
-    h("div",{class:"chips",style:"flex-wrap:wrap"},CITIES.map(c=>h("button",{class:"chip","aria-pressed":String(S.loc.name===c[0]),onclick:()=>setLoc(...c)},c[0])))));
+    h("div",{class:"chips",style:"flex-wrap:wrap"},CITIES.map(c=>h("button",{class:"chip","aria-pressed":String(S.loc.name===c[0]),onclick:()=>setLoc(...c)},c[0]))),
+    h("div",{class:"place",style:"border-top:1px solid var(--line);padding-top:12px"},h("span",{},"날씨 모델 ",h("b",{},modelName(S.wxModel||"best_match"))),
+      h("button",{class:"linkbtn",onclick:()=>{close();modelSheet()}},"모델 비교하기"))));
 }
 
 /* ---------- 화면: 옷장 ---------- */
@@ -1062,6 +1109,7 @@ window.addEventListener("hashchange",()=>{$("#layer").replaceChildren();window.s
   if(!DB.broken){try{vals=await Promise.all(["items","outfits","plans","loc","example","trips"].map(k=>DB.read(k)))}catch(e){DB.broken=true}}
   if(DB.broken){seedExamples();render();loadWeather();return}  // 저장된 데이터는 건드리지 않고 화면만 예시로
   const [items,outfits,plans,loc,ex,trips]=vals;
+  const wm=await DB.get("wxModel");if(wm&&WX_MODELS.some(w=>w[0]===wm))S.wxModel=wm;
   if(Array.isArray(trips))S.trips=trips;
   if(items){S.items=items;S.outfits=outfits||[];S.plans=plans||{};S.example=!!ex;
     // 이전 버전 예시 옷에 세부 종류 채우기
