@@ -26,7 +26,10 @@ cd public && python3 -m http.server 8000   # http://localhost:8000
 ```
 
 ## 배포
-`public/` 폴더만 HTTPS로 올리면 됩니다. (GitHub Pages, Netlify, Vercel, Cloudflare Pages 등)
+GitHub Pages: 저장소 Settings → Pages → Source를 **GitHub Actions**로 두면, `main`에 올릴 때마다 `.github/workflows/pages.yml`이 `public/`을 자동 배포합니다.
+주소: `https://<아이디>.github.io/fitcast/`
+
+다른 곳에 올릴 때도 `public/` 폴더만 HTTPS로 올리면 됩니다. (GitHub Pages, Netlify, Vercel, Cloudflare Pages 등)
 HTTPS여야 서비스워커·현재 위치·홈 화면 설치가 동작합니다.
 
 ## 휴대폰에 설치
