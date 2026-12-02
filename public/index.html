@@ -357,7 +357,7 @@ function layoutOf(o){const items=outfitItems(o),auto=autoLayout(items),L=o.layou
 const posCss=p=>`left:${p.x}%;top:${p.y}%;width:${p.w}%;height:${p.h}%`;
 function collage(o,cls=""){
   const box=h("div",{class:"collage "+cls});
-  if(o.photo){box.append(h("img",{src:o.photo,alt:o.name||"코디 사진",style:"left:4%;top:4%;width:92%;height:92%"}));return box}
+  if(o.photo){box.append(h("img",{src:o.photo,alt:"코디 사진",style:"left:4%;top:4%;width:92%;height:92%"}));return box}
   layoutOf(o).forEach(({i,p})=>box.append(h("img",{src:i.img,alt:i.name,style:posCss(p)})));
   return box;
 }
@@ -497,7 +497,7 @@ function viewToday(){
   const yPlan=(S.plans[addDays(TODAY,-1)]||[]).map(id=>S.outfits.find(o=>o.id===id)).filter(Boolean)[0];
   const ySec=yPlan&&yd?h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"어제 입은 코디")),
     h("div",{style:"display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center"},collage(yPlan),
-      h("div",{class:"small"},h("div",{style:"font-weight:600"},yPlan.name),
+      h("div",{class:"small"},yPlan.tags.length?h("div",{class:"m",style:"display:flex;gap:4px;margin-bottom:2px"},yPlan.tags.map(t=>h("span",{class:"tag"},t))):null,
         h("div",{class:"muted"},`어제 체감 ${feel(yd)}℃에 입었어요.`),
         h("div",{},diff<=-3?"오늘은 이보다 따뜻하게 입으세요.":diff>=3?"오늘은 이보다 가볍게 입어도 돼요.":"오늘도 비슷하게 입으면 돼요.")))):null;
 
@@ -507,7 +507,7 @@ function viewToday(){
     S.plans[d].forEach(id=>{const o=S.outfits.find(x=>x.id===id);if(o&&sim.length<6&&!sim.some(s=>s.o.id===id))sim.push({d,o,wd})})});
   const simSec=h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"비슷한 날씨에 입었던 코디"),h("span",{class:"small muted"},`체감 ${f-2}~${f+2}℃`)),
     sim.length?h("div",{class:"grid2"},sim.map(s=>h("div",{class:"rec"},
-      h("button",{class:"ocard",onclick:()=>daySheet(s.d)},collage(s.o),h("span",{class:"t"},s.o.name),
+      h("button",{class:"ocard",onclick:()=>daySheet(s.d)},collage(s.o),
         h("span",{class:"m"},`${fmtDate(s.d)} · ${placeName(s.d)} · 체감 ${feel(s.wd)}℃`)),
       planned.includes(s.o.id)?h("button",{class:"btn ghost",onclick:()=>togglePlan(TODAY,s.o.id)},"오늘 입음 ✓"):
         h("button",{class:"btn",onclick:()=>togglePlan(TODAY,s.o.id)},"오늘 이거 입기")))):
@@ -615,7 +615,7 @@ function itemSheet(item){
 let outfitTag="all";
 function allTags(){const s=new Set(DEFAULT_TAGS);S.outfits.forEach(o=>o.tags.forEach(t=>s.add(t)));return [...s]}
 function ocard(o,onclick){const r=outfitRange(o);
-  return h("button",{class:"ocard",onclick:onclick||(()=>builderSheet(o))},collage(o),h("span",{class:"t"},o.name),
+  return h("button",{class:"ocard",onclick:onclick||(()=>builderSheet(o))},collage(o),
     h("span",{class:"m"},o.tags.map(t=>h("span",{class:"tag"},t)),r?h("span",{class:"num"},r.lo<=r.hi?`${r.lo}~${r.hi}℃`:"기온 범위 겹침 없음"):null))}
 function viewOutfits(){
   const used=allTags().filter(t=>S.outfits.some(o=>o.tags.includes(t)));
@@ -623,7 +623,7 @@ function viewOutfits(){
   return [
     h("div",{class:"top"},h("h1",{},"코디"),h("button",{class:"btn",onclick:()=>builderSheet(null)},"+ 새 코디")),
     exampleNote(),
-    h("div",{class:"chips"},h("button",{class:"chip","aria-pressed":String(outfitTag==="all"),onclick:()=>{outfitTag="all";render()}},`전체 ${S.outfits.length}`),
+    h("div",{class:"chips",style:"margin-top:12px"},h("button",{class:"chip","aria-pressed":String(outfitTag==="all"),onclick:()=>{outfitTag="all";render()}},`전체 ${S.outfits.length}`),
       used.map(t=>h("button",{class:"chip","aria-pressed":String(outfitTag===t),onclick:()=>{outfitTag=t;render()}},t))),
     list.length?h("div",{class:"grid2",style:"margin-top:12px"},list.map(o=>ocard(o))):
       h("div",{class:"empty",style:"margin-top:12px"},S.items.length?"옷장의 옷을 골라 코디를 만들어 보세요.":"먼저 옷장에 옷을 추가해 주세요.",
@@ -634,7 +634,6 @@ function builderSheet(o,preset){
   if(o&&o.photo) return photoSheet(o);
   const isNew=!o;const sel=new Set(o?o.itemIds:preset||[]);const tags=new Set(o?o.tags:[]);let pcat="all";
   let layout=o?.layout?JSON.parse(JSON.stringify(o.layout)):{};let selId=null;
-  const nm=h("input",{id:"oname",value:o?.name||"",placeholder:"예: 월요일 출근룩",maxlength:"30"});
   const prevBox=h("div",{style:"width:100%;max-width:320px;margin:0 auto"});
   const pick=h("div",{class:"grid3"});const catChips=h("div",{class:"chips"});const tagChips=h("div",{class:"chips",style:"flex-wrap:wrap"});
   const newTag=h("input",{id:"newtag",placeholder:"새 태그",maxlength:"12",style:"max-width:140px"});
@@ -683,7 +682,7 @@ function builderSheet(o,preset){
     tagChips.replaceChildren(...[...all].map(t=>h("button",{class:"chip","aria-pressed":String(tags.has(t)),onclick:()=>{tags.has(t)?tags.delete(t):tags.add(t);draw()}},t)));
   };
   const save=()=>{if(!sel.size){toast("옷을 하나 이상 골라 주세요");return}
-    const name=nm.value.trim()||`${[...tags][0]||"코디"} ${S.outfits.length+1}`;
+    const name=o?.name||"";
     const L=Object.fromEntries([...sel].filter(id=>layout[id]).map(id=>[id,layout[id]]));
     const data={name,itemIds:[...sel],tags:[...tags],layout:Object.keys(L).length?L:undefined};
     if(isNew)S.outfits.unshift({id:uid(),...data});else Object.assign(o,data);
@@ -693,7 +692,7 @@ function builderSheet(o,preset){
     S.outfits=S.outfits.filter(x=>x!==o);for(const d in S.plans){S.plans[d]=S.plans[d].filter(id=>id!==o.id);if(!S.plans[d].length)delete S.plans[d]}
     persist();close();render();toast("삭제했어요")}},"삭제"):null;
   const close=openSheet(isNew?"새 코디":"코디 편집",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
-    prevBox,h("label",{class:"field"},h("span",{},"이름"),nm),
+    prevBox,
     h("div",{class:"field"},h("span",{},"태그"),tagChips,
       h("form",{style:"display:flex;gap:6px",onsubmit:e=>{e.preventDefault();const v=newTag.value.trim();if(v){tags.add(v);newTag.value="";draw()}}},
         h("label",{class:"field"},newTag),h("button",{class:"btn ghost"},"태그 추가"))),
@@ -706,7 +705,7 @@ function builderSheet(o,preset){
 function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const im=new Image();
   im.onload=()=>{URL.revokeObjectURL(u);res(im)};im.onerror=()=>{URL.revokeObjectURL(u);rej()};im.src=u})}
 function photoSheet(o){
-  const tags=new Set(o.tags);const nm=h("input",{id:"pname",value:o.name,maxlength:"30"});
+  const tags=new Set(o.tags);
   const tagChips=h("div",{class:"chips",style:"flex-wrap:wrap"});
   const drawTags=()=>tagChips.replaceChildren(...[...new Set([...allTags(),...tags])].map(t=>h("button",{class:"chip","aria-pressed":String(tags.has(t)),onclick:()=>{tags.has(t)?tags.delete(t):tags.add(t);drawTags()}},t)));
   const dates=Object.keys(S.plans).filter(d=>S.plans[d].includes(o.id)).sort();
@@ -714,13 +713,12 @@ function photoSheet(o){
   const close=openSheet("가져온 코디",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
     h("div",{style:"max-width:300px;width:100%;margin:0 auto"},collage(o)),
     dates.length?h("div",{class:"small muted"},"입은 날: "+dates.map(fmtDate).join(", ")):null,
-    h("label",{class:"field"},h("span",{},"이름"),nm),
     h("div",{class:"field"},h("span",{},"태그"),tagChips),
     h("div",{class:"actions"},
       h("button",{class:"btn danger",onclick:e=>{if(!armed){armed=true;e.target.textContent="한 번 더 누르면 삭제";return}
         S.outfits=S.outfits.filter(x=>x!==o);for(const d in S.plans){S.plans[d]=S.plans[d].filter(id=>id!==o.id);if(!S.plans[d].length)delete S.plans[d]}
         persist();close();render();toast("삭제했어요")}},"삭제"),
-      h("button",{class:"btn",onclick:()=>{o.name=nm.value.trim()||o.name;o.tags=[...tags];persist();close();render();toast("저장했어요")}},"저장"))));
+      h("button",{class:"btn",onclick:()=>{o.tags=[...tags];persist();close();render();toast("저장했어요")}},"저장"))));
   drawTags();
 }
 function importSheet(fixedDate){
@@ -736,7 +734,7 @@ function importSheet(fixedDate){
       h("div",{class:"imp-thumb"},h("img",{src:r.photo,alt:""})),
       h("div",{class:"imp-fields"},
         h("input",{type:"date",value:r.date,"aria-label":`${i+1}번째 코디 날짜`,onchange:e=>{r.date=e.target.value;count()}}),
-        h("input",{value:r.name,placeholder:"이름",maxlength:"30","aria-label":`${i+1}번째 코디 이름`,oninput:e=>{r.name=e.target.value}})),
+),
       h("button",{class:"iconbtn","aria-label":"빼기",onclick:()=>{rows.splice(i,1);draw()}},"×"))));
     tagChips.replaceChildren(...[...new Set([...allTags(),...tags])].map(t=>h("button",{class:"chip","aria-pressed":String(tags.has(t)),onclick:()=>{tags.has(t)?tags.delete(t):tags.add(t);draw()}},t)));
     count();
@@ -752,14 +750,14 @@ function importSheet(fixedDate){
     busy=false;status.textContent=fail?`${fail}장은 열 수 없어서 뺐어요.`:"";e.target.value="";fillDates()}});
   const save=()=>{
     const base=S.outfits.length;let firstDate=null;
-    rows.forEach((r,i)=>{const o={id:uid(),name:r.name.trim()||`가져온 코디 ${base+i+1}`,itemIds:[],tags:[...tags],photo:r.photo,imported:true};
+    rows.forEach((r,i)=>{const o={id:uid(),name:"",itemIds:[],tags:[...tags],photo:r.photo,imported:true};
       S.outfits.push(o);if(r.date){(S.plans[r.date]=S.plans[r.date]||[]).push(o.id);if(!firstDate||r.date<firstDate)firstDate=r.date}});
     persist();close();
     if(firstDate){const d=parse(firstDate);calY=d.getFullYear();calM=d.getMonth()}
     location.hash==="#calendar"?render():(location.hash="calendar");
     toast(`${rows.length}개 코디를 가져왔어요`)};
   const close=openSheet("코디 사진 가져오기",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
-    h("div",{class:"note"},"다른 앱에서 저장하거나 캡처한 코디 이미지를 여러 장 한꺼번에 고를 수 있어요. 파일 이름 순서대로 시작 날짜부터 하루씩 날짜가 채워지고, 날짜마다 직접 바꿀 수 있어요."),
+    h("div",{class:"note"},"다른 앱에서 저장하거나 캡처한 코디 이미지를 여러 장 한꺼번에 고를 수 있어요. 파일 이름 순서대로 시작 날짜부터 하루씩 날짜가 채워지고, 날짜는 한 장씩 바꿀 수 있어요."),
     h("label",{class:"drop"},file,h("span",{style:"font-weight:600;color:var(--fg)"},"사진 고르기 (여러 장 가능)")),
     h("label",{class:"toggle"},trim,"사진 가장자리 여백·배경 지우기"),
     status,
