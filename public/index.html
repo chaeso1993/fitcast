@@ -127,6 +127,14 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .imp-thumb img{width:100%;height:100%;object-fit:contain}
 .imp-fields{display:flex;flex-direction:column;gap:6px;min-width:0}
 .imp-fields input{font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--fg);min-width:0;width:100%}
+.cell.trip .box{border:1.5px solid var(--accent)}
+.cell.trip .dn{color:var(--accent);font-weight:600}
+.cell.trip.today .dn{color:var(--btn-ink)}
+.loc.trip{background:var(--accent-soft);color:var(--accent)}
+.place{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.88rem}
+.place b{font-weight:600}
+.trips{display:flex;flex-direction:column;gap:6px}
+.tripitem{border:1px solid var(--line);background:var(--surface);border-left:3px solid var(--accent);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;text-align:left}
 .empty{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
 
 /* 캘린더 */
@@ -223,7 +231,7 @@ const DB={db:null,
   get(k){return new Promise(res=>{if(!this.db)return res(undefined);try{const r=this.db.transaction("kv").objectStore("kv").get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)}catch(e){res(undefined)}})},
   set(k,v){if(!this.db)return;try{this.db.transaction("kv","readwrite").objectStore("kv").put(v,k)}catch(e){}}
 };
-const S={items:[],outfits:[],plans:{},loc:{name:"서울",lat:37.5665,lon:126.978}};
+const S={items:[],outfits:[],plans:{},trips:[],loc:{name:"서울",lat:37.5665,lon:126.978}};
 const persist=()=>{DB.set("items",S.items);DB.set("outfits",S.outfits);DB.set("plans",S.plans);DB.set("loc",S.loc)};
 
 /* ---------- 카테고리 ---------- */
@@ -247,7 +255,7 @@ const byCloset=(a,b)=>catIdx(a.cat)-catIdx(b.cat)||subsOf(a.cat).indexOf(subOf(a
 const DEFAULT_TAGS=["직장","캐주얼","데이트","공식 행사","운동","여행"];
 
 /* ---------- 날씨 ---------- */
-const W={live:false,days:{},current:null,loadedMonths:new Set(),status:"loading"};
+const W={live:false,days:{},tdays:{},current:null,loadedMonths:new Set(),status:"loading"};
 function wxKind(c){
   if(c==null) return {k:"cloud",l:"정보 없음"};
   if(c===0) return {k:"sun",l:"맑음"}; if(c<=2) return {k:"part",l:"구름 조금"}; if(c===3) return {k:"cloud",l:"흐림"};
@@ -269,21 +277,24 @@ function wxIcon(code){
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
 }
 // 실시간을 못 불러올 때만 쓰는 예시 날씨(서울 평년 곡선 + 날짜별 흔들림)
-function sampleDay(s){
-  const d=parse(s),start=new Date(d.getFullYear(),0,0),doy=Math.round((d-start)/864e5);
-  let x=0;for(const ch of s)x=(x*31+ch.charCodeAt(0))>>>0;const r=k=>((x>>>k)%1000)/1000;
-  const mean=12.5-14.5*Math.cos(2*Math.PI*(doy-20)/365)+(r(3)-.5)*6;
+function sampleDay(s,lat=37.57){
+  const d=parse(s),start=new Date(d.getFullYear(),0,0),doy=Math.round((d-start)/864e5)+(lat<0?182:0);
+  let x=0;for(const ch of s+lat)x=(x*31+ch.charCodeAt(0))>>>0;const r=k=>((x>>>k)%1000)/1000;
+  const amp=14.5*Math.min(1,Math.abs(lat)/37.57);
+  const mean=12.5+(37.57-Math.abs(lat))*.55-amp*Math.cos(2*Math.PI*(doy-20)/365)+(r(3)-.5)*6;
   const max=Math.round(mean+4+r(7)*2),min=Math.round(mean-4-r(11)*2);
   const wet=r(13)<.18,code=wet?(mean<2?73:61):(r(17)<.4?0:r(17)<.7?2:3);
   const wind=1+r(19)*5;
   return {max,min,amax:Math.round(max-(mean<10?wind*.8:0)),amin:Math.round(min-(mean<10?wind:0)),code,rain:wet?Math.round(r(5)*12):0};
 }
 function getDay(s){
+  const t=tripOf(s);
+  if(t){const d=W.tdays[t.id]?.[s];if(d)return d;if(!W.live&&s<=addDays(TODAY,6))return sampleDay(s,t.lat);return null}
   if(W.days[s]) return W.days[s];
   if(!W.live&&s<=addDays(TODAY,6)) return sampleDay(s);
   return null;
 }
-function ingest(d){if(!d||!d.time)return;d.time.forEach((t,i)=>{if(d.temperature_2m_max[i]==null)return;W.days[t]={
+function ingest(d,store=W.days){if(!d||!d.time)return;d.time.forEach((t,i)=>{if(d.temperature_2m_max[i]==null)return;store[t]={
   max:Math.round(d.temperature_2m_max[i]),min:Math.round(d.temperature_2m_min[i]),
   amax:Math.round(d.apparent_temperature_max?.[i]??d.temperature_2m_max[i]),amin:Math.round(d.apparent_temperature_min?.[i]??d.temperature_2m_min[i]),
   code:d.weather_code?.[i],rain:Math.round(d.precipitation_sum?.[i]??0)}})}
@@ -295,7 +306,7 @@ async function loadWeather(){
   const {lat,lon}=S.loc;
   try{
     const j=await fetchJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=${DAILY}&timezone=auto&past_days=92&forecast_days=7&wind_speed_unit=ms`);
-    ingest(j.daily);W.current=j.current;W.live=true;W.status="live";
+    ingest(j.daily);W.current=j.current;W.live=true;W.status="live";S.trips.forEach(loadTrip);
   }catch(e){W.live=false;W.current=null;W.status="sample"}
   render();
 }
@@ -449,7 +460,9 @@ function wxNote(){
 }
 function viewToday(){
   const td=getDay(TODAY),yd=getDay(addDays(TODAY,-1)),tm=getDay(addDays(TODAY,1));
-  const top=h("div",{class:"top"},h("h1",{},"오늘"),h("button",{class:"loc",onclick:locSheet,"aria-label":"위치 변경"},S.loc.name," ▾"));
+  const tt=tripOf(TODAY);
+  const top=h("div",{class:"top"},h("h1",{},"오늘"),tt?h("button",{class:"loc trip",onclick:()=>tripSheet(tt),"aria-label":"여행 수정"},`${tt.name} · 여행 중`):
+    h("button",{class:"loc",onclick:locSheet,"aria-label":"위치 변경"},S.loc.name," ▾"));
   if(!td) return [top,wxNote()||h("div",{class:"note"},"오늘 날씨 정보가 없어요.")];
   const f=feel(td);
   const diff=Math.round(mean(td)-(yd?mean(yd):mean(td)));
@@ -465,7 +478,7 @@ function viewToday(){
   const card=h("section",{class:"wx","aria-label":"오늘 날씨"},
     h("div",{class:"wx-main"},h("span",{svg:wxIcon(td.code)}),
       h("div",{class:"wx-desc"},h("div",{class:"wx-temp"},f,"℃",h("small",{},"낮 체감")),
-        h("div",{class:"small muted"},`${wxKind(td.code).l} · 최고 ${td.max}℃ · 최저 ${td.min}℃`+(W.current?` · 지금 ${Math.round(W.current.temperature_2m)}℃`:"")),cmp)),
+        h("div",{class:"small muted"},`${wxKind(td.code).l} · 최고 ${td.max}℃ · 최저 ${td.min}℃`+(!tt&&W.current?` · 지금 ${Math.round(W.current.temperature_2m)}℃`:"")),cmp)),
     h("div",{class:"days3"},d3("어제",yd),d3("오늘",td,true),d3("내일",tm)),
     h("div",{class:"guide"},h("b",{},`체감 ${f}℃ 옷차림 · `),bandTxt(f),adv?h("div",{},adv):null,...extra.map(e=>h("div",{},e))));
 
@@ -479,12 +492,12 @@ function viewToday(){
 
   // 비슷한 날씨에 입은 코디 (체감 ±2℃)
   const planned=S.plans[TODAY]||[];
-  const sim=[];Object.keys(S.plans).sort().reverse().forEach(d=>{if(d>=TODAY)return;const wd=getDay(d);if(!wd||Math.abs(feel(wd)-f)>2)return;
+  const sim=[];Object.keys(S.plans).sort().reverse().forEach(d=>{if(d>=TODAY||tripOf(d)?.excl)return;const wd=getDay(d);if(!wd||Math.abs(feel(wd)-f)>2)return;
     S.plans[d].forEach(id=>{const o=S.outfits.find(x=>x.id===id);if(o&&sim.length<6&&!sim.some(s=>s.o.id===id))sim.push({d,o,wd})})});
   const simSec=h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"비슷한 날씨에 입었던 코디"),h("span",{class:"small muted"},`체감 ${f-2}~${f+2}℃`)),
     sim.length?h("div",{class:"grid2"},sim.map(s=>h("div",{class:"rec"},
       h("button",{class:"ocard",onclick:()=>daySheet(s.d)},collage(s.o),h("span",{class:"t"},s.o.name),
-        h("span",{class:"m"},`${fmtDate(s.d)} · 체감 ${feel(s.wd)}℃`)),
+        h("span",{class:"m"},`${fmtDate(s.d)} · ${placeName(s.d)} · 체감 ${feel(s.wd)}℃`)),
       planned.includes(s.o.id)?h("button",{class:"btn ghost",onclick:()=>togglePlan(TODAY,s.o.id)},"오늘 입음 ✓"):
         h("button",{class:"btn",onclick:()=>togglePlan(TODAY,s.o.id)},"오늘 이거 입기")))):
       h("div",{class:"empty"},"비슷한 날씨에 입은 기록이 아직 없어요. 캘린더에 입은 코디를 기록해 두면 여기에 모여요.",
@@ -747,6 +760,64 @@ function importSheet(fixedDate){
   draw();
 }
 
+/* ---------- 여행: 기간별 장소 (그 날짜의 날씨는 여행지 기준) ---------- */
+const TRAVEL_CITIES=[["도쿄",35.6762,139.6503],["오사카",34.6937,135.5023],["후쿠오카",33.5902,130.4017],["삿포로",43.0618,141.3545],["타이베이",25.033,121.5654],
+  ["방콕",13.7563,100.5018],["다낭",16.0544,108.2022],["싱가포르",1.3521,103.8198],["괌",13.4443,144.7937],["호놀룰루",21.3069,-157.8583],
+  ["파리",48.8566,2.3522],["런던",51.5072,-0.1276],["뉴욕",40.7128,-74.006],["제주",33.4996,126.5312],["부산",35.1796,129.0756]];
+const tripOf=s=>S.trips.filter(t=>s>=t.start&&s<=t.end).pop()||null;
+const placeName=s=>{const t=tripOf(s);return t?t.name:S.loc.name};
+async function loadTrip(t){
+  if(!W.live)return;const store=W.tdays[t.id]={};
+  const old=addDays(TODAY,-88),fmax=addDays(TODAY,15),parts=[];
+  const a=t.start,b=t.end<fmax?t.end:fmax;if(a>b)return;
+  if(a<old)parts.push(["archive",a,b<addDays(old,-1)?b:addDays(old,-1)]);
+  if(b>=old)parts.push(["forecast",a>old?a:old,b]);
+  for(const [kind,s0,s1] of parts){
+    if(kind==="archive"&&s1>addDays(TODAY,-3))continue;
+    const host=kind==="archive"?"archive-api.open-meteo.com/v1/archive":"api.open-meteo.com/v1/forecast";
+    try{const j=await fetchJSON(`https://${host}?latitude=${t.lat}&longitude=${t.lon}&start_date=${s0}&end_date=${s1}&daily=${DAILY}&timezone=auto`);ingest(j.daily,store)}catch(e){}
+  }
+  render();
+}
+function tripSheet(t,preset={}){
+  const isNew=!t;const draft=t?{...t}:{id:uid(),name:"",lat:null,lon:null,start:preset.start||TODAY,end:preset.end||preset.start||TODAY,excl:false};
+  const picked=h("div",{class:"small",style:"font-weight:600"});
+  const showPicked=()=>picked.textContent=draft.lat!=null?`선택한 장소: ${draft.name}`:"아직 장소를 고르지 않았어요.";
+  const nm=h("input",{id:"tname",value:draft.name,placeholder:"예: 도쿄 여행",maxlength:"20"});
+  const pick=(name,lat,lon)=>{draft.lat=lat;draft.lon=lon;if(!nm.value||nm.dataset.auto){nm.value=name;nm.dataset.auto="1"}draft.name=name;showPicked();drawCities()};
+  nm.addEventListener("input",()=>{delete nm.dataset.auto});
+  const res=h("div",{style:"display:flex;flex-direction:column;gap:6px"});
+  const q=h("input",{id:"tq",placeholder:"도시 검색 (예: 교토)",autocomplete:"off"});
+  const search=async()=>{const v=q.value.trim();if(!v)return;res.replaceChildren(h("div",{class:"small muted"},"찾는 중…"));
+    try{const j=await fetchJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=6&language=ko`);const r=j.results||[];
+      res.replaceChildren(...(r.length?r.map(x=>h("button",{class:"btn ghost",style:"text-align:left",onclick:()=>{pick(x.name,x.latitude,x.longitude);res.replaceChildren()}},
+        x.name,h("span",{class:"small"},`  ${[x.admin1,x.country].filter(Boolean).join(", ")}`))):[h("div",{class:"small muted"},"검색 결과가 없어요.")]))}
+    catch(e){res.replaceChildren(h("div",{class:"small muted"},"지금은 도시 검색을 쓸 수 없어요. 아래 도시 중에서 골라 주세요."))}};
+  const cities=h("div",{class:"chips",style:"flex-wrap:wrap"});
+  const drawCities=()=>cities.replaceChildren(...TRAVEL_CITIES.map(c=>h("button",{class:"chip","aria-pressed":String(draft.lat===c[1]&&draft.lon===c[2]),onclick:()=>pick(...c)},c[0])));
+  const st=h("input",{type:"date",id:"tstart",value:draft.start}),en=h("input",{type:"date",id:"tend",value:draft.end});
+  const ex=h("input",{type:"checkbox",id:"texcl",checked:draft.excl});
+  const save=()=>{
+    if(draft.lat==null){toast("여행지를 골라 주세요");return}
+    if(!st.value||!en.value){toast("날짜를 정해 주세요");return}
+    draft.start=st.value<=en.value?st.value:en.value;draft.end=st.value<=en.value?en.value:st.value;
+    draft.name=nm.value.trim()||draft.name;draft.excl=ex.checked;
+    if(isNew)S.trips.push(draft);else Object.assign(t,draft);
+    DB.set("trips",S.trips);close();render();loadTrip(isNew?draft:t);toast("여행을 저장했어요")};
+  let armed=false;
+  const del=!isNew?h("button",{class:"btn danger",onclick:e=>{if(!armed){armed=true;e.target.textContent="한 번 더 누르면 삭제";return}
+    S.trips=S.trips.filter(x=>x!==t);delete W.tdays[t.id];DB.set("trips",S.trips);close();render();toast("여행을 지웠어요. 그 날짜들은 기본 위치 날씨로 돌아가요.")}},"여행 삭제"):null;
+  const close=openSheet(isNew?"여행 추가":"여행 수정",h("div",{style:"display:flex;flex-direction:column;gap:12px"},
+    h("div",{class:"note"},"여행 기간의 날씨는 기본 위치가 아니라 여행지 날씨로 기록돼요. 그래서 '비슷한 날씨에 입었던 코디'도 실제로 입었던 날씨 기준으로 맞게 나와요."),
+    h("div",{class:"row"},h("label",{class:"field"},h("span",{},"시작"),st),h("label",{class:"field"},h("span",{},"끝"),en)),
+    h("form",{style:"display:flex;gap:6px",onsubmit:e=>{e.preventDefault();search()}},h("label",{class:"field",style:"flex:1"},h("span",{},"여행지"),q),
+      h("button",{class:"btn ghost",style:"align-self:flex-end"},"찾기")),res,cities,picked,
+    h("label",{class:"field"},h("span",{},"이름"),nm),
+    h("label",{class:"toggle"},ex,"'비슷한 날씨에 입었던 코디'에서 이 여행 빼기"),
+    h("div",{class:"actions"},del,h("button",{class:"btn",onclick:save},"저장"))));
+  showPicked();drawCities();
+}
+
 /* ---------- 화면: 캘린더 ---------- */
 let calY=parse(TODAY).getFullYear(),calM=parse(TODAY).getMonth();
 function viewCalendar(){
@@ -763,11 +834,16 @@ function viewCalendar(){
         h("button",{class:"iconbtn",onclick:()=>move(1),"aria-label":"다음 달"},"›"))),
     h("div",{class:"cal"},DOW.map((d,i)=>h("div",{class:"dow"+(i===0?" sun":"")},d)),
       cells.map(d=>{const s=ymd(d),wd=getDay(s),ids=(S.plans[s]||[]).filter(id=>S.outfits.some(o=>o.id===id)),o=S.outfits.find(x=>x.id===ids[0]);
-        return h("button",{class:"cell"+(s===TODAY?" today":"")+(d.getMonth()!==calM?" other":""),onclick:()=>daySheet(s),"aria-label":fmtDate(s)},
+        const tr=tripOf(s);
+        return h("button",{class:"cell"+(s===TODAY?" today":"")+(d.getMonth()!==calM?" other":"")+(tr?" trip":""),onclick:()=>daySheet(s),"aria-label":fmtDate(s)+(tr?` · ${tr.name}`:"")},
           h("span",{class:"dn"},d.getDate()),
           h("span",{class:"w"},wd?[h("span",{svg:wxIcon(wd.code)}),h("span",{class:"hi"},wd.max),"/",h("span",{class:"lo"},wd.min)]:""),
           h("span",{class:"box"},o?collage(o):"+",ids.length>1?h("span",{class:"badge"},ids.length):null))})),
-    h("p",{class:"small muted",style:"margin-top:12px"},"칸마다 그날의 최고/최저 기온을 보여줘요. 지난 날짜는 실제 기록, 앞으로 7일은 예보예요.")
+    h("p",{class:"small muted",style:"margin-top:12px"},"칸마다 그날의 최고/최저 기온을 보여줘요. 지난 날짜는 실제 기록, 앞으로 7일은 예보예요. 테두리가 파란 칸은 여행 기간이라 여행지 날씨예요."),
+    h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"여행"),h("button",{class:"linkbtn",onclick:()=>tripSheet(null)},"+ 여행 추가")),
+      S.trips.length?h("div",{class:"trips"},S.trips.slice().sort((a,b)=>b.start.localeCompare(a.start)).map(t=>h("button",{class:"tripitem",onclick:()=>tripSheet(t)},
+        h("span",{style:"font-weight:600"},t.name),h("span",{class:"small muted"},`${fmtDate(t.start)} ~ ${fmtDate(t.end)}`+(t.excl?" · 비슷한 날씨에서 뺌":""))))):
+        h("div",{class:"small muted"},"여행 기간을 추가하면 그 날짜들은 여행지 날씨로 기록돼요."))
   ];
 }
 function daySheet(s){
@@ -775,7 +851,10 @@ function daySheet(s){
   const body=h("div",{style:"display:flex;flex-direction:column;gap:14px"});
   const draw=()=>{
     const cur=ids();const f=feel(wd);
+    const tr=tripOf(s);
     body.replaceChildren(
+      h("div",{class:"place"},h("span",{},"장소 ",h("b",{},tr?tr.name:S.loc.name),tr?" (여행)":" (기본 위치)"),
+        h("button",{class:"linkbtn",onclick:()=>{close();tr?tripSheet(tr):tripSheet(null,{start:s,end:s})}},tr?"여행 수정":"여행지로 바꾸기")),
       wd?h("div",{class:"daywx"},h("span",{svg:wxIcon(wd.code)}),h("div",{},h("div",{style:"font-weight:600"},`${wxKind(wd.code).l} · 체감 ${f}℃`),
         h("div",{class:"small muted num"},`최고 ${wd.max}℃ · 최저 ${wd.min}℃`+(wd.rain?` · 강수 ${wd.rain}mm`:"")+(s>TODAY?" · 예보":"")))):
         h("div",{class:"daywx small muted"},"이 날의 날씨 정보가 없어요."),
@@ -808,7 +887,8 @@ window.addEventListener("hashchange",()=>{$("#layer").replaceChildren();window.s
 
 (async()=>{
   await DB.open();
-  const [items,outfits,plans,loc,ex]=await Promise.all(["items","outfits","plans","loc","example"].map(k=>DB.get(k)));
+  const [items,outfits,plans,loc,ex,trips]=await Promise.all(["items","outfits","plans","loc","example","trips"].map(k=>DB.get(k)));
+  if(Array.isArray(trips))S.trips=trips;
   if(items){S.items=items;S.outfits=outfits||[];S.plans=plans||{};S.example=!!ex;
     // 이전 버전 예시 옷에 세부 종류 채우기
     if(items.some(i=>i.example&&!i.sub)){const keep=S.items;seedExamples();const ref=Object.fromEntries(S.items.map(i=>[i.id,i.sub]));
