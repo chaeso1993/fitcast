@@ -500,11 +500,8 @@ function storageNote(){
   if(!DB.broken)return null;
   return h("div",{class:"note move",style:"border-color:var(--warm)"},h("span",{},"저장 공간을 열지 못해 예시 화면을 보여주고 있어요. 저장된 데이터는 지우지 않았어요. 앱을 완전히 닫았다가 다시 열어 주세요. 이 상태에서 바꾼 내용은 저장되지 않아요."));
 }
-function moveNote(){ // 데이터 옮기기 안내
-  if(DB.broken)return storageNote();
-  if(isFramed()&&hasUserData())return h("div",{class:"note move"},h("span",{},"Fitcast 앱으로 옮기려면 백업 파일을 저장하세요."),h("button",{class:"linkbtn",onclick:backupSheet},"백업하기"));
-  if(!isFramed()&&!hasUserData())return h("div",{class:"note move"},h("span",{},"Claude 미리보기에서 쓰던 옷과 코디가 있나요?"),h("button",{class:"linkbtn",onclick:backupSheet},"백업 불러오기"));
-  return null;
+function moveNote(){ // 저장 공간 문제가 있을 때만 경고
+  return DB.broken?storageNote():null;
 }
 
 function exampleNote(){
