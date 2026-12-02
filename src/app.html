@@ -216,11 +216,14 @@ function toast(msg){const t=h("div",{class:"toast",role:"status"},msg);document.
 
 /* ---------- 저장소 (IndexedDB, 이 브라우저에만) ---------- */
 const DB={db:null,
-  async open(){try{this.db=await Promise.race([new Promise((res,rej)=>{const r=indexedDB.open("oknalssi",1);
-    r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}),
-    new Promise((_,rej)=>setTimeout(()=>rej("timeout"),2500))])}catch(e){this.db=null}},
-  get(k){return new Promise(res=>{if(!this.db)return res(undefined);try{const r=this.db.transaction("kv").objectStore("kv").get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>res(undefined)}catch(e){res(undefined)}})},
-  set(k,v){if(!this.db)return;try{this.db.transaction("kv","readwrite").objectStore("kv").put(v,k)}catch(e){}}
+  broken:false, // 저장 공간을 못 열었거나 읽기에 실패하면 true: 이때는 절대 쓰지 않음 (기존 데이터 보호)
+  async open(){const tryOpen=ms=>Promise.race([new Promise((res,rej)=>{const r=indexedDB.open("oknalssi",1);
+    r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej("blocked")}),
+    new Promise((_,rej)=>setTimeout(()=>rej("timeout"),ms))]);
+    try{this.db=await tryOpen(6000)}catch(e){try{this.db=await tryOpen(6000)}catch(e2){this.db=null;this.broken=true}}},
+  read(k){return new Promise((res,rej)=>{if(!this.db)return rej("no db");try{const r=this.db.transaction("kv").objectStore("kv").get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})},
+  get(k){return this.read(k).catch(()=>undefined)},
+  set(k,v){if(!this.db||this.broken)return;try{this.db.transaction("kv","readwrite").objectStore("kv").put(v,k)}catch(e){}}
 };
 const S={items:[],outfits:[],plans:{},trips:[],loc:{name:"서울",lat:37.5665,lon:126.978}};
 const persist=()=>{DB.set("items",S.items);DB.set("outfits",S.outfits);DB.set("plans",S.plans);DB.set("loc",S.loc)};
@@ -469,7 +472,12 @@ function backupSheet(){
       ta,h("div",{class:"actions",style:"justify-content:flex-start"},h("button",{class:"btn ghost",onclick:()=>ta.value.trim()&&readText(ta.value.trim())},"붙여넣은 코드 불러오기")),
       confirmBox),info));
 }
+function storageNote(){
+  if(!DB.broken)return null;
+  return h("div",{class:"note move",style:"border-color:var(--warm)"},h("span",{},"저장 공간을 열지 못해 예시 화면을 보여주고 있어요. 저장된 데이터는 지우지 않았어요. 앱을 완전히 닫았다가 다시 열어 주세요. 이 상태에서 바꾼 내용은 저장되지 않아요."));
+}
 function moveNote(){ // 데이터 옮기기 안내
+  if(DB.broken)return storageNote();
   if(isFramed()&&hasUserData())return h("div",{class:"note move"},h("span",{},"Fitcast 앱으로 옮기려면 백업 파일을 저장하세요."),h("button",{class:"linkbtn",onclick:backupSheet},"백업하기"));
   if(!isFramed()&&!hasUserData())return h("div",{class:"note move"},h("span",{},"Claude 미리보기에서 쓰던 옷과 코디가 있나요?"),h("button",{class:"linkbtn",onclick:backupSheet},"백업 불러오기"));
   return null;
@@ -1025,7 +1033,10 @@ window.addEventListener("hashchange",()=>{$("#layer").replaceChildren();window.s
 
 (async()=>{
   await DB.open();
-  const [items,outfits,plans,loc,ex,trips]=await Promise.all(["items","outfits","plans","loc","example","trips"].map(k=>DB.get(k)));
+  let vals=[];
+  if(!DB.broken){try{vals=await Promise.all(["items","outfits","plans","loc","example","trips"].map(k=>DB.read(k)))}catch(e){DB.broken=true}}
+  if(DB.broken){seedExamples();render();loadWeather();return}  // 저장된 데이터는 건드리지 않고 화면만 예시로
+  const [items,outfits,plans,loc,ex,trips]=vals;
   if(Array.isArray(trips))S.trips=trips;
   if(items){S.items=items;S.outfits=outfits||[];S.plans=plans||{};S.example=!!ex;
     // 이전 버전 예시 옷에 세부 종류 채우기
