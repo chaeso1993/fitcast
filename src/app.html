@@ -139,6 +139,14 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .model .mv{white-space:nowrap;font-size:.9rem}
 .model .lo{color:var(--cold)} .model .hi{color:var(--warm)}
 .tag.best{background:var(--btn);color:var(--btn-ink)}
+.yt{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center}
+.yt.three{grid-template-columns:96px minmax(0,1fr) 96px}
+.tf{border:0;background:none;padding:0;display:flex;flex-direction:column;gap:4px;align-items:stretch;min-width:0}
+.tf-box{position:relative;display:block}
+.tf-box .badge{position:absolute;right:4px;bottom:4px;background:#184e77;color:#fff;font-size:.65rem;border-radius:999px;min-width:17px;height:17px;display:grid;place-items:center;padding:0 4px}
+.tf.today .collage{outline:2px solid var(--accent);outline-offset:-2px}
+.tf-cap{font-size:.75rem;color:var(--muted);text-align:center}
+.tf.today .tf-cap{color:var(--accent);font-weight:600}
 .empty{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
 
 /* 캘린더 */
@@ -613,12 +621,22 @@ function viewToday(){
     h("div",{class:"guide"},h("b",{},`옷 추천 기준: 낮 체감 ${f}℃ · `),bandTxt(f),adv?h("div",{},adv):null,...extra.map(e=>h("div",{},e))));
 
   // 어제 입은 코디
-  const yPlan=(S.plans[addDays(TODAY,-1)]||[]).map(id=>S.outfits.find(o=>o.id===id)).filter(Boolean)[0];
-  const ySec=yPlan&&yd?h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"어제 입은 코디")),
-    h("div",{style:"display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:center"},collage(yPlan),
-      h("div",{class:"small"},yPlan.tags.length?h("div",{class:"m",style:"display:flex;gap:4px;margin-bottom:2px"},yPlan.tags.map(t=>h("span",{class:"tag"},t))):null,
-        h("div",{class:"muted"},`어제 체감 ${feel(yd)}℃에 입었어요.`),
-        h("div",{},diff<=-3?"오늘은 이보다 따뜻하게 입으세요.":diff>=3?"오늘은 이보다 가볍게 입어도 돼요.":"오늘도 비슷하게 입으면 돼요.")))):null;
+  const yPlan=yd?(S.plans[addDays(TODAY,-1)]||[]).map(id=>S.outfits.find(o=>o.id===id)).filter(Boolean)[0]:null;
+  // 오늘 입을 코디 (캘린더에 오늘 날짜로 등록된 코디)
+  const tPlans=(S.plans[TODAY]||[]).map(id=>S.outfits.find(o=>o.id===id)).filter(Boolean),tPlan=tPlans[0];
+  const fitBox=(o,label,isToday,onclick,more)=>h("button",{class:"tf"+(isToday?" today":""),onclick,"aria-label":label},
+    h("span",{class:"tf-box"},collage(o),more>1?h("span",{class:"badge"},more):null),h("span",{class:"tf-cap"},label));
+  const yText=yPlan?h("div",{class:"small",style:"min-width:0"},yPlan.tags.length?h("div",{class:"m",style:"display:flex;flex-wrap:wrap;gap:4px;margin-bottom:2px"},yPlan.tags.map(t=>h("span",{class:"tag"},t))):null,
+    h("div",{class:"muted"},`어제 체감 ${feel(yd)}℃에 입었어요.`),
+    h("div",{},diff<=-3?"오늘은 이보다 따뜻하게 입으세요.":diff>=3?"오늘은 이보다 가볍게 입어도 돼요.":"오늘도 비슷하게 입으면 돼요.")):null;
+  let ySec=null;
+  if(yPlan&&tPlan) ySec=h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"어제 · 오늘 코디")),
+    h("div",{class:"yt three"},fitBox(yPlan,"어제",false,()=>daySheet(addDays(TODAY,-1))),yText,fitBox(tPlan,"오늘 입을 코디",true,()=>daySheet(TODAY),tPlans.length)));
+  else if(yPlan) ySec=h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"어제 입은 코디")),
+    h("div",{class:"yt"},fitBox(yPlan,"어제",false,()=>daySheet(addDays(TODAY,-1))),yText));
+  else if(tPlan){const sc=scoreOutfit(tPlan,f);ySec=h("section",{class:"sec"},h("div",{class:"sec-head"},h("h2",{},"오늘 입을 코디")),
+    h("div",{class:"yt"},fitBox(tPlan,"오늘",true,()=>daySheet(TODAY),tPlans.length),
+      h("div",{class:"small"},h("div",{class:"muted"},`오늘 낮 체감 ${f}℃`),outfitItems(tPlan).length?h("div",{class:"fitlabel "+sc.dir},FITLABEL[sc.dir]):null)))}
 
   // 비슷한 날씨에 입은 코디 (체감 ±2℃)
   const planned=S.plans[TODAY]||[];
