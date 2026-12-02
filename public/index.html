@@ -79,6 +79,8 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .wx-temp{font-family:var(--mono);font-size:3rem;line-height:1;font-weight:500;letter-spacing:-.03em}
 .wx-temp small{font-family:var(--sans);font-size:.85rem;color:var(--muted);margin-left:4px;letter-spacing:0}
 .wx-desc{display:flex;flex-direction:column;gap:2px;min-width:0}
+.wx-range{display:flex;gap:12px;font-size:.95rem;font-weight:500}
+.wx-range .hi{color:var(--warm)} .wx-range .lo{color:var(--cold)}
 .cmp{display:inline-flex;align-items:center;gap:6px;font-weight:500;font-size:.95rem}
 .cmp.cold{color:var(--cold)} .cmp.warm{color:var(--warm)}
 .days3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
@@ -580,10 +582,13 @@ function viewToday(){
     h("span",{class:"mm"},d?`${d.max}° / ${d.min}°`:"–"));
   const card=h("section",{class:"wx","aria-label":"오늘 날씨"},
     h("div",{class:"wx-main"},h("span",{svg:wxIcon(td.code)}),
-      h("div",{class:"wx-desc"},h("div",{class:"wx-temp"},f,"℃",h("small",{},"낮 체감")),
-        h("div",{class:"small muted"},`${wxKind(td.code).l} · 최고 ${td.max}℃ · 최저 ${td.min}℃`+(!tt&&W.current?` · 지금 ${Math.round(W.current.temperature_2m)}℃`:"")),cmp)),
+      h("div",{class:"wx-desc"},
+        (!tt&&W.current)?h("div",{class:"wx-temp"},Math.round(W.current.temperature_2m),"°",h("small",{},`지금 · ${wxKind(W.current.weather_code??td.code).l}`)):
+          h("div",{class:"wx-temp"},td.max,"°",h("small",{},wxKind(td.code).l)),
+        h("div",{class:"wx-range num"},h("span",{class:"hi"},`최고 ${td.max}°`),h("span",{class:"lo"},`최저 ${td.min}°`)),
+        cmp)),
     h("div",{class:"days3"},d3("어제",yd),d3("오늘",td,true),d3("내일",tm)),
-    h("div",{class:"guide"},h("b",{},`체감 ${f}℃ 옷차림 · `),bandTxt(f),adv?h("div",{},adv):null,...extra.map(e=>h("div",{},e))));
+    h("div",{class:"guide"},h("b",{},`옷 추천 기준: 낮 체감 ${f}℃ · `),bandTxt(f),adv?h("div",{},adv):null,...extra.map(e=>h("div",{},e))));
 
   // 어제 입은 코디
   const yPlan=(S.plans[addDays(TODAY,-1)]||[]).map(id=>S.outfits.find(o=>o.id===id)).filter(Boolean)[0];
