@@ -242,7 +242,7 @@ const subsOf=cat=>[...(SUBS[cat]||[]).map(s=>s[0]),"기타"];
 const subOf=i=>(i.sub&&subsOf(i.cat).includes(i.sub))?i.sub:"기타";
 const catIdx=c=>{const n=CATS.findIndex(x=>x.id===c);return n<0?99:n};
 const byCloset=(a,b)=>catIdx(a.cat)-catIdx(b.cat)||subsOf(a.cat).indexOf(subOf(a))-subsOf(b.cat).indexOf(subOf(b));
-const DEFAULT_TAGS=["직장","캐주얼","데이트","공식 행사","운동","여행"];
+const DEFAULT_TAGS=["직장","캐주얼","데이트","공식 행사","여행"];
 
 /* ---------- 날씨 ---------- */
 const W={live:false,days:{},tdays:{},current:null,loadedMonths:new Set(),status:"loading"};
@@ -958,6 +958,8 @@ window.addEventListener("hashchange",()=>{$("#layer").replaceChildren();window.s
       S.items=keep.map(i=>i.example&&!i.sub&&ref[i.id]?{...i,sub:ref[i.id]}:i);S.outfits=outfits||[];S.plans=plans||{};S.example=!!ex;persist()}}
   else{seedExamples();persist();DB.set("example",true)}
   if(loc)S.loc=loc;
+  // 기본 태그에서 '운동' 삭제 (한 번만): 이미 붙어 있던 '운동' 태그도 정리
+  if(!(await DB.get("mig_tag_workout"))){S.outfits.forEach(o=>{o.tags=o.tags.filter(t=>t!=="운동")});persist();DB.set("mig_tag_workout",true)}
   render();loadWeather();
 })();
 </script>
