@@ -128,7 +128,7 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .edit-bar{display:flex;gap:6px;justify-content:center;margin-top:10px}
 .edit-bar .btn{padding:6px 12px;font-size:.82rem}
 .imp-list{display:flex;flex-direction:column;gap:8px}
-.imp-row{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:8px}
+.imp-row{display:grid;grid-template-columns:64px minmax(0,1fr) 36px;gap:10px;align-items:center;background:var(--bg);border-radius:12px;padding:8px}
 .imp-thumb{width:64px;height:64px;background:var(--tile);border-radius:8px;overflow:hidden;border:0;padding:0}
 .imp-thumb img{width:100%;height:100%;object-fit:contain}
 .imp-fields{display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -169,6 +169,13 @@ h2{font-size:1rem;margin:0;font-weight:600}
 .tf.today .collage{outline:2px solid var(--accent);outline-offset:-2px}
 .tf-cap{font-size:.75rem;color:var(--muted);text-align:center}
 .tf.today .tf-cap{color:var(--accent);font-weight:600}
+.field-head{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-weight:500}
+.field-head .linkbtn{padding:0}
+.imp-row .iconbtn{width:36px;height:36px}
+.imp-fields .btn{width:100%}
+/* iOS 날짜 입력칸이 자기 고유 폭으로 칸 밖으로 넘치지 않게 */
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:40px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
 .empty{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
 
 /* 캘린더 */
@@ -994,8 +1001,7 @@ function importSheet(fixedDate){
     h("div",{class:"note"},"다른 앱에서 저장하거나 캡처한 코디 이미지를 여러 장 한꺼번에 고를 수 있어요. 위아래 여백은 자동으로 잘라 맞추고, 사진마다 '자르기'로 직접 조정할 수 있어요."),
     h("label",{class:"drop"},file,h("span",{style:"font-weight:600;color:var(--fg)"},"사진 고르기 (여러 장 가능)")),
     status,
-    h("div",{class:"row"},h("label",{class:"field"},h("span",{},"시작 날짜"),start),
-      h("div",{class:"field"},h("span",{}," "),h("button",{class:"btn ghost",onclick:fillDates},"하루씩 다시 채우기"))),
+    h("div",{class:"field"},h("div",{class:"field-head"},h("label",{for:"impstart"},"시작 날짜"),h("button",{class:"linkbtn",onclick:fillDates},"하루씩 다시 채우기")),start),
     list,
     h("div",{class:"field"},h("span",{},"태그 (모두에 붙여요)"),tagChips),
     h("div",{class:"actions",style:"position:sticky;bottom:0;background:var(--surface);padding-top:8px"},submit)));
