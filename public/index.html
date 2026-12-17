@@ -1107,6 +1107,17 @@ function viewCalendar(){
       h("div",{class:"small muted"},"옷·코디·캘린더 기록은 이 기기 안에만 저장돼요. 기기를 바꾸거나 옮길 때 백업 파일을 쓰세요."))
   ];
 }
+// 날짜 시트의 코디 순서: 옷장 옷으로 만든 코디는 옷별 적정 기온, 사진 코디는 실제로 입었던 날의 체감과 비교
+function wornFeel(id){const fs=[];for(const d in S.plans){if(d>TODAY||!S.plans[d].includes(id))continue;const w=getDay(d);if(w)fs.push(feel(w))}
+  return fs.length?Math.round(fs.reduce((a,b)=>a+b,0)/fs.length):null}
+function rankForDay(f,wd){
+  return S.outfits.map((o,i)=>{
+    if(!wd)return {o,i,key:0};
+    if(outfitItems(o).length){const sc=scoreOutfit(o,f);return {o,i,key:sc.pen,dir:sc.dir,label:FITLABEL[sc.dir]}}
+    const wf=wornFeel(o.id);if(wf==null)return {o,i,key:50};
+    const d=Math.abs(wf-f);return {o,i,key:Math.max(0,d-2),dir:d<=2?"ok":wf<f?"warm":"cold",label:`체감 ${wf}℃에 입었어요`};
+  }).sort((a,b)=>a.key-b.key||a.i-b.i);
+}
 function daySheet(s){
   const wd=getDay(s);const ids=()=>(S.plans[s]||[]).filter(id=>S.outfits.some(o=>o.id===id));
   const body=h("div",{style:"display:flex;flex-direction:column;gap:14px"});
@@ -1122,13 +1133,12 @@ function daySheet(s){
       h("div",{class:"sec-head"},h("h2",{},s>TODAY?"입을 코디":"입은 코디")),
       cur.length?h("div",{class:"grid2"},cur.map(id=>{const o=S.outfits.find(x=>x.id===id);return h("div",{class:"rec"},ocard(o,()=>{}),
         h("button",{class:"btn ghost",onclick:()=>{togglePlan(s,id);draw()}},"빼기"))})):h("div",{class:"small muted"},"아직 기록이 없어요."),
-      S.outfits.length?h("div",{class:"sec-head"},h("h2",{},"코디 추가"),wd&&s>=TODAY?h("span",{class:"small muted"},"날씨에 잘 맞는 순"):null):null,
-      h("div",{class:"grid2"},(wd&&s>=TODAY?recommend(f,99).map(r=>r.o):S.outfits).filter(o=>!cur.includes(o.id)).map(o=>{
-        const sc=wd?scoreOutfit(o,f):null;
-        return h("div",{class:"rec"},ocard(o,()=>{togglePlan(s,o.id);draw()}),sc?h("span",{class:"fitlabel "+sc.dir},FITLABEL[sc.dir]):null)})),
       h("div",{class:"actions",style:"justify-content:flex-start"},
         h("button",{class:"btn ghost",onclick:()=>{close();importSheet(s)}},"사진으로 추가"),
-        S.items.length?h("button",{class:"btn ghost",onclick:()=>{close();builderSheet(null)}},"새 코디 만들기"):null));
+        S.items.length?h("button",{class:"btn ghost",onclick:()=>{close();builderSheet(null)}},"새 코디 만들기"):null),
+      S.outfits.length?h("div",{class:"sec-head"},h("h2",{},"코디 추가"),wd?h("span",{class:"small muted"},"그날 날씨에 잘 맞는 순"):null):null,
+      h("div",{class:"grid2"},rankForDay(f,wd).filter(r=>!cur.includes(r.o.id)).map(r=>
+        h("div",{class:"rec"},ocard(r.o,()=>{togglePlan(s,r.o.id);draw()}),r.label?h("span",{class:"fitlabel "+r.dir},r.label):null))));
   };
   const close=openSheet(fmtDate(s),body);draw();
 }
